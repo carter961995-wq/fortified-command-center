@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 
 export const DEMO_PERSIST_TABLES = [
@@ -73,7 +73,8 @@ export function loadLocalSnapshotSync(): LocalSnapshot | null {
     const parsed = JSON.parse(readFileSync(localSnapshotPath(), "utf8")) as LocalSnapshot;
     if (!parsed || typeof parsed !== "object") return null;
     return parsed;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return null;
   }
 }
@@ -81,5 +82,7 @@ export function loadLocalSnapshotSync(): LocalSnapshot | null {
 export function saveLocalSnapshotSync(snapshot: LocalSnapshot) {
   const file = localSnapshotPath();
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(snapshot, null, 2), { mode: 0o600 });
+  const temp = file + "." + crypto.randomUUID() + ".tmp";
+  writeFileSync(temp, JSON.stringify(snapshot), { mode: 0o600 });
+  renameSync(temp, file);
 }

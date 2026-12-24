@@ -5,7 +5,7 @@ type DataClient = { from: (table: string) => any };
 
 async function syncInvoiceTotals(client: DataClient, invoiceId: string) {
   const [{ data: invoice, error: invoiceError }, { data: lineItems, error: lineError }, { data: payments, error: paymentError }] = await Promise.all([
-    client.from("invoices").select("total_amount, tax_amount, due_date, paid_at").eq("id", invoiceId).maybeSingle(),
+    client.from("invoices").select("*").eq("id", invoiceId).maybeSingle(),
     client.from("invoice_line_items").select("total").eq("invoice_id", invoiceId),
     client.from("payments").select("amount").eq("invoice_id", invoiceId),
   ]);
@@ -15,7 +15,8 @@ async function syncInvoiceTotals(client: DataClient, invoiceId: string) {
   const subtotal = ((lineItems ?? []) as PlainRow[]).reduce((sum, row) => sum + Number(row.total ?? 0), 0);
   const tax = Number((invoice as PlainRow | null)?.tax_amount ?? 0);
   const total = subtotal > 0 ? subtotal + tax : Number((invoice as PlainRow | null)?.total_amount ?? 0);
-  const amountPaid = Math.round(((payments ?? []) as PlainRow[]).reduce((sum, row) => sum + Number(row.amount ?? 0), 0) * 100) / 100;
+  const openingApplied = Number((invoice as PlainRow | null)?.opening_applied ?? 0);
+  const amountPaid = Math.round(((payments ?? []) as PlainRow[]).reduce((sum, row) => sum + Number(row.amount ?? 0), openingApplied) * 100) / 100;
   const status = invoiceStatusFromBalance(total, amountPaid, (invoice as PlainRow | null)?.due_date ? String((invoice as PlainRow).due_date) : null);
   const balanceDue = Math.max(Math.round((total - amountPaid) * 100) / 100, 0);
   const updates: PlainRow = { subtotal, total_amount: total, amount_paid: amountPaid, balance_due: balanceDue, status };

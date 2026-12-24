@@ -4,6 +4,7 @@ import {
   saveDemoOverlaySync,
   saveLocalSnapshotSync,
 } from "./demo-persist.ts";
+import { mergePack } from "../../lib/operations-import.ts";
 import { isDemoMode } from "./demo-mode.ts";
 
 type DemoRow = Record<string, any>;
@@ -853,6 +854,7 @@ class DemoQuery implements PromiseLike<any> {
   }
 
   private async execute() {
+    if (storeMode === "local") applyLocalSnapshot();
     if (storeMode === "demo") applyDemoOverlay();
     if (this.action === "insert") return this.executeInsert();
     if (this.action === "update") return this.executeUpdate();
@@ -1170,4 +1172,14 @@ function workOrderFinancials() {
       gross_margin_pct: invoiceTotal > 0 ? Math.round((grossProfit / invoiceTotal) * 10000) / 100 : 0,
     };
   });
+}
+
+
+export function importOperatingRecords(pack: unknown) {
+  ensureStore(false);
+  const existing = loadLocalSnapshotSync() ?? {};
+  const {tables,added} = mergePack(existing,pack);
+  if (added) saveLocalSnapshotSync(tables);
+  applyLocalSnapshot();
+  return added;
 }

@@ -411,6 +411,7 @@ export const featurePageMap = Object.fromEntries(featurePages.map((page) => [pag
 
 export const navItems = [
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/operations", label: "National Operations" },
   { href: "/planner", label: "Planner" },
   { href: "/leads", label: "Leads" },
   { href: "/job-intake", label: "Job Intake" },
