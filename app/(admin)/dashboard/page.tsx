@@ -108,6 +108,7 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="app-actions flex flex-wrap gap-2">
+          <Link className="app-btn app-btn-primary rounded-lg px-4 py-2 font-black" href="/operations">National Operations</Link>
           <Link className="app-btn app-btn-primary inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2 text-sm font-black text-slate-950 hover:bg-orange-400" href="/work-orders/new">
             <ClipboardPlus className="size-4" />
             New work order

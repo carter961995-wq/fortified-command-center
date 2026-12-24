@@ -1,0 +1,267 @@
+.ops,
+.ops-dialog {
+  --ink: #172c43;
+  --muted: #4d6176;
+  --line: #cbd5dd;
+  --accent: #934319;
+  color: var(--ink);
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+.ops {
+  max-width: 96rem;
+  margin: auto;
+  min-width: 0;
+  background: #f3f5f7;
+  padding: clamp(1rem, 2.4vw, 2rem);
+  border-radius: 1rem;
+  display: grid;
+  gap: 1.25rem;
+}
+.ops-header,
+.ops-bar,
+.ops-pager,
+.ops-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.ops h1 {
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+.ops-header p,
+.ops-metric span {
+  font-size: 0.83rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.ops-header p {
+  color: var(--accent);
+  margin-bottom: 0.35rem;
+}
+.ops-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.6rem;
+}
+.ops-tabs a,
+.ops button,
+.ops-dialog button {
+  border-radius: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+.ops-tabs a[aria-current="page"],
+.ops-dialog .ops-primary {
+  background: #19374f;
+  color: white;
+}
+.ops button,
+.ops-dialog button {
+  border: 1px solid #94a4b4;
+  background: white;
+  color: var(--ink);
+}
+.ops button:hover,
+.ops a:hover,
+.ops-dialog button:hover {
+  text-decoration: underline;
+}
+.ops a,
+.ops button.ops-text {
+  color: #854015;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ops-tabs a,
+.ops-actions a {
+  text-decoration: none;
+}
+.ops-tabs a {
+  color: var(--ink);
+}
+.ops button.ops-text {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.ops-metrics,
+.ops-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.75rem;
+}
+.ops-metric,
+.ops-group {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+.ops-metric {
+  padding: 1rem;
+  border-top: 3px solid #c65c23;
+}
+.ops-metric strong {
+  display: block;
+  font-size: clamp(1.35rem, 2.3vw, 2rem);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.ops small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.ops-group {
+  min-width: 0;
+  padding: 1rem;
+  display: grid;
+  gap: 0.9rem;
+}
+.ops h2,
+.ops-dialog h2 {
+  font-weight: 750;
+  font-size: 1.2rem;
+}
+.ops-actions a {
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  padding: 0.7rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.ops-actions b {
+  display: block;
+  font-size: 1.4rem;
+}
+.ops-scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.ops table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.94rem;
+}
+.ops th,
+.ops td {
+  padding: 0.65rem 0.55rem;
+  text-align: left;
+  border-bottom: 1px solid #dce3e9;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.ops th {
+  background: #edf1f5;
+  color: #344c63;
+  font-size: 0.87rem;
+}
+.ops-empty,
+.ops-group > p {
+  color: var(--muted);
+}
+.ops details {
+  margin: 0.3rem 0;
+}
+.ops summary {
+  cursor: pointer;
+  color: #854015;
+}
+.ops details div {
+  padding: 0.35rem 0;
+}
+.ops-filters {
+  justify-content: flex-start;
+}
+.ops-filters label,
+.ops-dialog label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+.ops-filters input,
+.ops-filters select,
+.ops-dialog input,
+.ops-dialog select,
+.ops-dialog textarea {
+  border: 1px solid #899baa;
+  background: white;
+  border-radius: 0.35rem;
+  color: #152b40;
+  padding: 0.5rem;
+  font: inherit;
+  min-width: 0;
+}
+.ops-dialog {
+  border: 1px solid #a4b0bc;
+  background: #f8fafb;
+  border-radius: 0.8rem;
+  padding: 1.4rem;
+  margin: auto;
+  width: min(41rem, 96vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.ops-dialog::backdrop {
+  background: #0c1c30a8;
+}
+.ops-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+  margin: 1.1rem 0;
+}
+.ops-wide {
+  grid-column: 1/-1;
+}
+.ops-dialog textarea {
+  min-height: 5rem;
+}
+.ops [role="status"],
+.ops-dialog [role="alert"] {
+  background: #fff0d6;
+  padding: 0.6rem 1rem;
+  color: #622f11;
+  border-radius: 0.4rem;
+}
+.ops :focus-visible,
+.ops-dialog :focus-visible {
+  outline: 3px solid #146da2;
+  outline-offset: 2px;
+}
+.ops button:disabled {
+  opacity: 0.5;
+}
+.ops-pager {
+  justify-content: flex-end;
+}
+@media (max-width: 620px) {
+  .ops-fields {
+    grid-template-columns: 1fr;
+  }
+  .ops th,
+  .ops td {
+    min-width: 7rem;
+  }
+  .ops-tabs a {
+    padding: 0.4rem;
+  }
+  .ops {
+    padding: 0.8rem;
+  }
+  .ops-group {
+    padding: 0.7rem;
+  }
+}
