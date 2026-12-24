@@ -1,6 +1,8 @@
 name: Verify Windows review build
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches:
       - main
@@ -37,6 +39,19 @@ jobs:
 
       - name: Build Windows desktop app
         run: npm run desktop:dist:win
+
+      - name: Install Windows app and verify workflows
+        shell: pwsh
+        run: |
+          npm ci --prefix scripts/desktop-qa --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = (Resolve-Path 'dist-desktop/Install Fortified Command Center.exe').Path
+          $dest = Join-Path $env:LOCALAPPDATA 'FortifiedCC'
+          $installed = Start-Process -FilePath $setup -ArgumentList '/S', '/currentuser', "/D=$dest" -Wait -PassThru
+          if ($installed.ExitCode -ne 0) { throw "Installer exited with $($installed.ExitCode)" }
+          $exe = (Resolve-Path (Join-Path $dest 'Fortified Command Center.exe')).Path
+          node scripts/desktop-qa/run.mjs "$exe"
+          exit $LASTEXITCODE
 
       - name: Upload Windows review ZIP
         uses: actions/upload-artifact@v4
