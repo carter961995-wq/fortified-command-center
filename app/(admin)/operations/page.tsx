@@ -42,17 +42,17 @@ export default async function OperationsPage() {
       loadRows(
         supabase,
         "work_orders",
-        "id,customer_id,location_id,subcontractor_id,work_order_number,customer_work_order_number,title,status,source,scheduled_date,completed_date",
+        "id,customer_id,location_id,subcontractor_id,work_order_number,customer_work_order_number,title,status,source,scheduled_date,completed_date,requested_date,due_date,scope_summary,trade_type,priority,not_to_exceed_amount",
       ),
       loadRows(
         supabase,
         "invoices",
-        "id,invoice_number,invoice_date,total_amount,balance_due,status,customer_id,work_order_id",
+        "id,invoice_number,invoice_date,total_amount,balance_due,amount_paid,due_date,status,customer_id,work_order_id",
       ),
       loadRows(
         supabase,
         "quotes",
-        "id,quote_number,total_amount,status,customer_id,work_order_id",
+        "id,quote_number,total_amount,valid_until,status,customer_id,work_order_id",
       ),
       loadRows(
         supabase,
@@ -90,6 +90,13 @@ export default async function OperationsPage() {
       source: pick(r, "source"),
       status: pick(r, "status"),
       date: pick(r, "scheduled_date"),
+      due: pick(r, "due_date"),
+      requested: pick(r, "requested_date"),
+      scope: pick(r, "scope_summary"),
+      priority: pick(r, "priority"),
+      trade: pick(r, "trade_type"),
+      limit:
+        r.not_to_exceed_amount == null ? null : Number(r.not_to_exceed_amount),
       completed: !!r.completed_date,
       after: after.has(r.id),
       issued: issued.has(r.id),
@@ -103,6 +110,8 @@ export default async function OperationsPage() {
         status: pick(r, "status"),
         total: Number(r.total_amount ?? 0),
         balance: Number(r.balance_due ?? 0),
+        paid: r.amount_paid == null ? null : Number(r.amount_paid),
+        due: pick(r, key === "invoice_number" ? "due_date" : "valid_until"),
       }));
     const today = businessToday();
     const receipts =

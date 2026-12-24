@@ -27,6 +27,12 @@ type Job = {
   source: string;
   status: string;
   date: string;
+  due: string;
+  requested: string;
+  scope: string;
+  priority: string;
+  trade: string;
+  limit: number | null;
   completed: boolean;
   after: boolean;
   issued: boolean;
@@ -39,6 +45,8 @@ type Financial = {
   status: string;
   total: number;
   balance: number;
+  paid: number | null;
+  due: string;
 };
 type Sub = {
   id: string;
@@ -62,6 +70,8 @@ type Props = {
 const views = {
   overview: "Overview",
   dispatch: "Dispatches",
+  commitments: "Deadlines",
+  blocked: "Waiting / blocked",
   closeout: "Closeout",
   compliance: "Compliance",
   estimating: "Estimating",
@@ -155,10 +165,19 @@ export default function Operations(p: Props) {
   const query = useSearchParams(),
     router = useRouter(),
     raw = query.get("view") ?? "overview";
-  const view: View = Object.hasOwn(views, raw) ? (raw as View) : "overview";
-  const [state, pickState] = useState(""),
-    [client, pickClient] = useState(""),
-    [term, search] = useState(""),
+  const view: View =
+    raw === "bids"
+      ? "estimating"
+      : raw === "receivables"
+        ? "invoicing"
+        : Object.hasOwn(views, raw)
+          ? (raw as View)
+          : "overview";
+  const [state, pickState] = useState(query.get("state") ?? ""),
+    [client, pickClient] = useState(query.get("customer") ?? ""),
+    [term, search] = useState(query.get("q") ?? ""),
+    [trade, setTrade] = useState(query.get("type") ?? ""),
+    [priority, setPriority] = useState(query.get("urgency") ?? ""),
     [editor, edit] = useState<Entry | null>(null),
     [message, notify] = useState(""),
     [busy, setBusy] = useState(false);
@@ -281,10 +300,18 @@ export default function Operations(p: Props) {
     wend = endOfBusinessWeek(p.today);
   const weekly = by("review"),
     weekRows = weekly.filter((r) => r.date >= wstart && r.date <= wend);
+  const matchesJobFields = (j?: Job) =>
+    (!state || j?.state === state) &&
+    (!trade || j?.trade === trade) &&
+    (!priority || j?.priority === priority);
   const filterJob = (j: Job) =>
     (!client || j.client === client) &&
-    (!state || j.state === state) &&
-    filtered([j.order, j.title, j.crew, j.status].join(" "));
+    matchesJobFields(j) &&
+    filtered(
+      [j.order, j.title, j.crew, j.status, j.scope, j.client, j.state].join(
+        " ",
+      ),
+    );
   const jobLink = (j: Job) => (
     <Link href={"/work-orders/" + j.id}>{j.order || j.title}</Link>
   );
@@ -311,6 +338,33 @@ export default function Operations(p: Props) {
               ))}
           </select>
         </label>
+      )}
+      {showState && (
+        <>
+          <label>
+            Trade
+            <select value={trade} onChange={(e) => setTrade(e.target.value)}>
+              <option value="">All trades</option>
+              {Array.from(new Set(p.jobs.map((j) => j.trade).filter(Boolean)))
+                .sort()
+                .map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Priority
+            <select
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
+            >
+              <option value="">All priorities</option>
+              {["low", "normal", "urgent", "emergency"].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
       <label>
         Search
@@ -357,12 +411,13 @@ export default function Operations(p: Props) {
         "Work order",
         "Status",
         "Amount",
-        ...(invoicing ? ["Open"] : []),
+        ...(invoicing ? ["Recorded paid", "Open", "Due"] : ["Valid until"]),
       ]}
       rows={rows
         .filter(
           (r) =>
             (!client || r.client === client) &&
+            matchesJobFields(p.jobs.find((j) => j.id === r.jobId)) &&
             filtered(r.number + " " + r.client + " " + r.status),
         )
         .map((r) => {
@@ -375,12 +430,30 @@ export default function Operations(p: Props) {
             j ? jobLink(j) : "—",
             r.status,
             money(r.total),
-            ...(invoicing ? [money(r.balance)] : []),
+            ...(invoicing
+              ? [
+                  r.paid == null ? "Unverified" : money(r.paid),
+                  money(r.balance),
+                  r.due || "—",
+                ]
+              : [r.due || "—"]),
           ];
         })}
     />
   );
-  const target = (v: View) => "/operations?view=" + v;
+  const target = (v: View) => {
+    const params = new URLSearchParams({ view: v });
+    for (const [key, value] of Object.entries({
+      customer: client,
+      state,
+      type: trade,
+      urgency: priority,
+      q: term,
+    })) {
+      if (value) params.set(key, value);
+    }
+    return "/operations?" + params.toString();
+  };
   const metric = (label: string, value: string, detail: string) => (
     <article className="ops-metric">
       <span>{label}</span>
@@ -509,6 +582,81 @@ export default function Operations(p: Props) {
           </Group>
         </>
       )}
+      {(view === "commitments" || view === "blocked") && (
+        <>
+          {gridFilters(true)}
+          <Group
+            title={
+              view === "commitments"
+                ? "Work order deadlines"
+                : "Work awaiting information"
+            }
+          >
+            {view === "commitments" ? (
+              <>
+                <p>
+                  Check the client work order to confirm the arrival window.
+                </p>
+                <Grid
+                  head={[
+                    "Work order",
+                    "Client / state",
+                    "Requested",
+                    "Scheduled",
+                    "Due",
+                  ]}
+                  rows={active
+                    .filter(filterJob)
+                    .filter((j) => j.date || j.due || j.requested)
+                    .sort((a, b) =>
+                      (a.due || a.date || a.requested).localeCompare(
+                        b.due || b.date || b.requested,
+                      ),
+                    )
+                    .map((j) => [
+                      jobLink(j),
+                      [j.client, j.state].filter(Boolean).join(" · "),
+                      j.requested || "—",
+                      j.date || "—",
+                      j.due || "—",
+                    ])}
+                />
+              </>
+            ) : (
+              <Grid
+                head={[
+                  "Work order",
+                  "Client / state",
+                  "Needs attention",
+                  "Next action",
+                ]}
+                rows={active.filter(filterJob).flatMap((j) => {
+                  const reasons = [
+                    !j.scope && "Missing scope",
+                    j.limit === null && "Verify pricing limit",
+                    [
+                      "Needs Site Info",
+                      "Waiting on Sub Quote",
+                      "Quote Needed",
+                      "Needs Review",
+                    ].includes(j.status) && j.status,
+                  ].filter(Boolean);
+                  return reasons.length
+                    ? [
+                        [
+                          jobLink(j),
+                          [j.client, j.state].filter(Boolean).join(" · "),
+                          reasons.join(" · "),
+                          workOrderNextAction(j.status),
+                        ],
+                      ]
+                    : [];
+                })}
+              />
+            )}
+          </Group>
+        </>
+      )}
       {view === "dispatch" && (
         <>
           {gridFilters(true)}
@@ -558,28 +706,26 @@ export default function Operations(p: Props) {
                 "Next action",
                 "Field record",
               ]}
-              rows={flagged
-                .filter(filterJob)
-                .map((j) => [
-                  jobLink(j),
-                  j.client + " · " + (j.state || "Unverified"),
-                  j.flags.join(" · "),
-                  <button
-                    onClick={() =>
-                      add("closeout", {
-                        scope: j.client,
-                        order: j.order,
-                        label: j.title,
-                        date: p.today,
-                        status: j.flags[0].includes("photos")
-                          ? "Photos verified"
-                          : "Invoice submitted",
-                      })
-                    }
-                  >
-                    Record evidence
-                  </button>,
-                ])}
+              rows={flagged.filter(filterJob).map((j) => [
+                jobLink(j),
+                j.client + " · " + (j.state || "Unverified"),
+                j.flags.join(" · "),
+                <button
+                  onClick={() =>
+                    add("closeout", {
+                      scope: j.client,
+                      order: j.order,
+                      label: j.title,
+                      date: p.today,
+                      status: j.flags[0].includes("photos")
+                        ? "Photos verified"
+                        : "Invoice submitted",
+                    })
+                  }
+                >
+                  Record evidence
+                </button>,
+              ])}
             />
           </Group>
           <Group title="Closeout evidence">
@@ -648,7 +794,7 @@ export default function Operations(p: Props) {
       )}
       {view === "estimating" && (
         <>
-          {gridFilters(false)}
+          {gridFilters(true)}
           <Group
             title="Estimates"
             action={<Link href="/quotes/new">New estimate</Link>}
@@ -706,7 +852,7 @@ export default function Operations(p: Props) {
       )}
       {view === "invoicing" && (
         <>
-          {gridFilters(false)}
+          {gridFilters(true)}
           <Group
             title="Invoices"
             action={<Link href="/invoices/new">New invoice</Link>}
