@@ -173,12 +173,18 @@ export default function Operations(p: Props) {
         : Object.hasOwn(views, raw)
           ? (raw as View)
           : "overview";
-  const [state, pickState] = useState(query.get("state") ?? ""),
-    [client, pickClient] = useState(query.get("customer") ?? ""),
-    [term, search] = useState(query.get("q") ?? ""),
-    [trade, setTrade] = useState(query.get("type") ?? ""),
-    [priority, setPriority] = useState(query.get("urgency") ?? ""),
-    [editor, edit] = useState<Entry | null>(null),
+  const state = query.get("state") ?? "",
+    client = query.get("customer") ?? "",
+    term = query.get("q") ?? "",
+    trade = query.get("type") ?? "",
+    priority = query.get("urgency") ?? "";
+  function updateFilter(key: string, value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+    window.history.replaceState(null, "", url);
+  }
+  const [editor, edit] = useState<Entry | null>(null),
     [message, notify] = useState(""),
     [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null),
@@ -319,7 +325,11 @@ export default function Operations(p: Props) {
     <div className="ops-filters">
       <label>
         Client
-        <select value={client} onChange={(e) => pickClient(e.target.value)}>
+        <select
+          aria-label="Client"
+          value={client}
+          onChange={(e) => updateFilter("customer", e.target.value)}
+        >
           <option value="">All clients</option>
           {clients.map((c) => (
             <option key={c}>{c}</option>
@@ -329,7 +339,11 @@ export default function Operations(p: Props) {
       {showState && (
         <label>
           State
-          <select value={state} onChange={(e) => pickState(e.target.value)}>
+          <select
+            aria-label="State"
+            value={state}
+            onChange={(e) => updateFilter("state", e.target.value)}
+          >
             <option value="">All states</option>
             {Array.from(new Set(p.jobs.map((j) => j.state).filter(Boolean)))
               .sort()
@@ -343,7 +357,11 @@ export default function Operations(p: Props) {
         <>
           <label>
             Trade
-            <select value={trade} onChange={(e) => setTrade(e.target.value)}>
+            <select
+              aria-label="Trade"
+              value={trade}
+              onChange={(e) => updateFilter("type", e.target.value)}
+            >
               <option value="">All trades</option>
               {Array.from(new Set(p.jobs.map((j) => j.trade).filter(Boolean)))
                 .sort()
@@ -355,8 +373,9 @@ export default function Operations(p: Props) {
           <label>
             Priority
             <select
+              aria-label="Priority"
               value={priority}
-              onChange={(e) => setPriority(e.target.value)}
+              onChange={(e) => updateFilter("urgency", e.target.value)}
             >
               <option value="">All priorities</option>
               {["low", "normal", "urgent", "emergency"].map((t) => (
@@ -370,7 +389,7 @@ export default function Operations(p: Props) {
         Search
         <input
           value={term}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => updateFilter("q", e.target.value)}
           placeholder="Number, name or status"
         />
       </label>
@@ -805,12 +824,7 @@ export default function Operations(p: Props) {
             <Grid
               head={["Work order", "Client", "Status", "Next action"]}
               rows={active
-                .filter(
-                  (j) =>
-                    /Quote|Site Info/.test(j.status) &&
-                    (!client || client === j.client) &&
-                    filtered(j.order + " " + j.title),
-                )
+                .filter((j) => /Quote|Site Info/.test(j.status) && filterJob(j))
                 .map((j) => [
                   jobLink(j),
                   j.client,
@@ -865,9 +879,7 @@ export default function Operations(p: Props) {
               rows={flagged
                 .filter(
                   (j) =>
-                    j.flags.some((f) => !f.includes("photos")) &&
-                    (!client || j.client === client) &&
-                    filtered(j.order + " " + j.title),
+                    j.flags.some((f) => !f.includes("photos")) && filterJob(j),
                 )
                 .map((j) => [
                   jobLink(j),

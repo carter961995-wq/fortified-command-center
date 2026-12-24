@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { _electron as electron } from "playwright-core";
 
@@ -98,8 +98,8 @@ async function launch() {
     app.getPath("userData"),
   );
   assert.equal(
-    path.resolve(actualProfile),
-    path.resolve(profile),
+    await realpath(actualProfile),
+    await realpath(profile),
     "Use only the isolated test profile",
   );
   const page = await app.firstWindow({ timeout: 150000 });
@@ -109,6 +109,18 @@ async function launch() {
     .getByRole("heading", { name: "Fortified Command Center", exact: true })
     .waitFor();
   return page;
+}
+async function waitForServerExit(url) {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(1000) });
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error("Closing the desktop app left its server running.");
 }
 async function visit(page, route) {
   await page.goto(new URL(route, page.url()).href);
@@ -154,8 +166,10 @@ try {
   await tab(page, "Waiting / blocked");
   await page.getByRole("link", { name: "QA-OPEN", exact: true }).waitFor();
   await tab(page, "Dispatches");
-  await page.getByLabel("State", { exact: true }).selectOption("LA");
-  await page.getByLabel("Priority", { exact: true }).selectOption("urgent");
+  await page.getByRole("combobox", { name: /^State/ }).selectOption("LA");
+  await page
+    .getByRole("combobox", { name: /^Priority/ })
+    .selectOption("urgent");
   await page.getByRole("link", { name: "QA-OPEN", exact: true }).click();
   const jobForm = page
     .locator("form")
@@ -189,16 +203,14 @@ try {
   await page
     .getByPlaceholder("Caption or note")
     .fill("Acceptance completion photo");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "test.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/9WQAAAAASUVORK5CYII=",
-        "base64",
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/9WQAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
   await page.getByRole("button", { name: "Upload", exact: true }).click();
   const photo = page.getByRole("link", { name: /Acceptance completion photo/ });
   await photo.waitFor();
@@ -230,6 +242,22 @@ try {
     .waitFor();
 
   await tab(page, "Estimating");
+  for (const [group, amount] of [
+    ["Standard rates", "75"],
+    ["Job-specific exceptions", "55"],
+  ]) {
+    const section = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: group, exact: true }) });
+    await section.getByRole("button", { name: "Add rate" }).click();
+    const editor = page.getByRole("dialog");
+    await editor.getByLabel("Item and unit").fill("Acceptance rate per visit");
+    await editor.getByLabel("Amount (USD)", { exact: true }).fill(amount);
+    if (group === "Job-specific exceptions")
+      await editor.getByLabel("Customer work order or job").fill("QA-OPEN");
+    await saveDialog(page);
+    await section.getByText("$" + amount + ".00", { exact: true }).waitFor();
+  }
   await page.getByRole("link", { name: "QA-QUOTE" }).click();
   await page.getByRole("heading", { name: "Edit Quote" }).waitFor();
   await visit(page, "/operations?view=invoicing");
@@ -242,11 +270,9 @@ try {
   );
   assert.equal(pdf.status(), 200);
   assert.equal((await pdf.body()).subarray(0, 5).toString(), "%PDF-");
-  const pay = page
-    .locator("form")
-    .filter({
-      has: page.getByRole("button", { name: "Record payment", exact: true }),
-    });
+  const pay = page.locator("form").filter({
+    has: page.getByRole("button", { name: "Record payment", exact: true }),
+  });
   await pay.locator("[name=amount]").fill("25");
   await pay.locator("[name=reference_number]").fill("TEST-REMIT");
   await pay
@@ -268,7 +294,7 @@ try {
     .getByLabel("Source or evidence reference")
     .fill("Acceptance statement");
   await dialog
-    .getByLabel("Status", { exact: true })
+    .getByRole("combobox", { name: /^Status/ })
     .selectOption("Bank cleared");
   await saveDialog(page);
   await page.locator("summary").filter({ hasText: "0 allocations" }).click();
@@ -283,6 +309,28 @@ try {
     .getByText("$0.00", { exact: true })
     .waitFor();
 
+  await tab(page, "Overview");
+  const metrics = page.locator(".ops-metric");
+  await metrics
+    .filter({ hasText: "Bank-cleared collections" })
+    .getByText("$25.00", { exact: true })
+    .waitFor();
+  await metrics
+    .filter({ hasText: "Tracked invoice balance" })
+    .getByText("$65.00", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Add report" }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Report name").fill("Acceptance YTD sales report");
+  await dialog.getByLabel("Amount (USD)", { exact: true }).fill("100");
+  await dialog
+    .getByLabel("Source or evidence reference")
+    .fill("Acceptance accounting report");
+  await saveDialog(page);
+  await metrics
+    .filter({ hasText: "YTD revenue" })
+    .getByText("$100.00", { exact: true })
+    .waitFor();
   await tab(page, "Weekly reviews");
   await page.getByRole("button", { name: "Add review" }).click();
   await page
@@ -296,8 +344,10 @@ try {
   console.log(
     "Compliance, estimate, PDF, payment, deposit allocation and review passed.",
   );
+  const healthUrl = new URL("/api/health", page.url());
   await app.close();
   app = undefined;
+  await waitForServerExit(healthUrl);
   const restarted = await launch();
   await visit(restarted, "/operations?view=reviews");
   await restarted
