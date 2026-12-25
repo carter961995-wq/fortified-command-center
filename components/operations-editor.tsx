@@ -35,6 +35,8 @@ export default function Editor({
   onSave,
   onClose,
   onRemove,
+  documentOwner,
+  allowFile,
 }: {
   initial: Entry;
   entries: Entry[];
@@ -42,10 +44,13 @@ export default function Editor({
   crews: string[];
   orders: string[];
   invoices: { number: string; client: string }[];
-  onSave: (r: Entry) => Promise<void>;
+  documentOwner?: string;
+  allowFile?: boolean;
+  onSave: (r: Entry, file?: File) => Promise<void>;
   onClose: () => void;
   onRemove: (id: string) => Promise<void>;
 }) {
+  const [attachment, setAttachment] = useState<File>();
   const [r, set] = useState(initial),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -64,7 +69,7 @@ export default function Editor({
       {label}
       <input
         {...opts}
-        value={r[key]}
+        value={r[key] ?? ""}
         onChange={(e) => set({ ...r, [key]: e.target.value })}
       />
     </label>
@@ -102,7 +107,7 @@ export default function Editor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void doSave(() => onSave(r));
+          void doSave(() => onSave(r, attachment));
         }}
       >
         <div className="ops-bar">
@@ -138,7 +143,9 @@ export default function Editor({
             required: true,
             list: r.kind === "allocation" ? "ops-invoices" : undefined,
           })}
-          {r.kind === "allocation" ? (
+          {r.kind === "document" && (documentOwner || r.parent) ? (
+            <p>Document owner · {documentOwner || r.scope}</p>
+          ) : r.kind === "allocation" ? (
             <p>Client · {r.scope || "Select a deposit"}</p>
           ) : (
             field(
@@ -181,6 +188,25 @@ export default function Editor({
             field("order", "Customer work order or job", {
               list: "ops-orders",
             })}
+          {r.kind === "document" && (
+            <>
+              {r.fileUrl?.startsWith("/api/contractor-files/") ? (
+                <p>PDF saved on this computer.</p>
+              ) : (
+                field("fileUrl", "Private document link", { type: "url" })
+              )}
+              {allowFile && (
+                <label>
+                  Attach PDF (up to 15 MB)
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={(e) => setAttachment(e.target.files?.[0])}
+                  />
+                </label>
+              )}
+            </>
+          )}
           <label className="ops-wide">
             Source or evidence reference
             <input

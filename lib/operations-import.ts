@@ -23,6 +23,9 @@ const sub = base
   .extend({
     company_name: str.min(1),
     owner_name: str.optional(),
+    city: str.optional(),
+    state: str.optional(),
+    trades: z.array(str).optional(),
     phone: str.optional(),
     email: str.optional(),
     notes: str.optional(),
@@ -153,6 +156,7 @@ export function mergePack(snapshot: Tables, raw: unknown) {
   const remap = new Map<string, string>();
   const skippedInvoices = new Set<string>();
   let added = 0;
+  let enriched = false;
   for (const [table, incoming] of Object.entries(pack.tables)) {
     const rows = (tables[table] ??= []);
     for (const source of incoming ?? []) {
@@ -180,11 +184,23 @@ export function mergePack(snapshot: Tables, raw: unknown) {
       if (table === "invoices" && existing)
         skippedInvoices.add(String(source.id));
       remap.set(table + ":" + source.id, String(existing?.id ?? row.id));
+      if (existing && table === "subcontractors") {
+        // Add newly documented base locations to existing profiles without changing edited contact or routing data.
+        if (!existing.city && !existing.state && row.city && row.state) {
+          existing.city = row.city;
+          existing.state = row.state;
+          enriched = true;
+        }
+        if ((!Array.isArray(existing.trades) || !existing.trades.length) && Array.isArray(row.trades) && row.trades.length) {
+          existing.trades = row.trades;
+          enriched = true;
+        }
+      }
       if (!existing) {
         rows.push(row);
         added++;
       }
     }
   }
-  return { tables, added };
+  return { tables, added, remap, enriched };
 }

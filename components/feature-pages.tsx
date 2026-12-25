@@ -135,10 +135,11 @@ async function SubcontractorMapPage() {
         title="Subcontractor Map"
         description="Find crews for an open job using recorded coverage. Select a job on the map or in the list, then review your options before assigning."
         action={
+          <div className="flex flex-wrap items-center gap-3"><Link className="font-bold underline" href="/subcontractors">Contractor directory</Link>
           <Link className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-black text-white" href="/subcontractors/new">
             <Plus className="mr-2 inline size-4" />
             Add subcontractor
-          </Link>
+          </Link></div>
         }
       />
       <ErrorNotice message={error ?? jobError} />

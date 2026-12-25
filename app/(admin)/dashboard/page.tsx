@@ -108,6 +108,7 @@ export default async function DashboardPage() {
           </p>
         </div>
         <div className="app-actions flex flex-wrap gap-2">
+          <Link className="app-btn app-btn-primary inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2 font-black" href="/subcontractor-map"><Map className="size-4" />Subcontractor Map</Link>
           <Link className="app-btn app-btn-primary rounded-lg px-4 py-2 font-black" href="/operations">National Operations</Link>
           <Link className="app-btn app-btn-primary inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2 text-sm font-black text-slate-950 hover:bg-orange-400" href="/work-orders/new">
             <ClipboardPlus className="size-4" />
@@ -116,10 +117,6 @@ export default async function DashboardPage() {
           <Link className="app-btn app-btn-secondary inline-flex items-center gap-2 rounded-lg border border-slate-500 bg-[#13233f] px-4 py-2 text-sm font-black text-white hover:border-orange-300" href="/job-intake">
             <Inbox className="size-4" />
             Job Intake
-          </Link>
-          <Link className="app-btn app-btn-secondary inline-flex items-center gap-2 rounded-lg border border-slate-500 bg-[#13233f] px-4 py-2 text-sm font-black text-white hover:border-orange-300" href="/subcontractor-map">
-            <Map className="size-4" />
-            Crew coverage map
           </Link>
           <Link className="app-btn app-btn-secondary inline-flex items-center gap-2 rounded-lg border border-slate-500 bg-[#13233f] px-4 py-2 text-sm font-black text-white hover:border-orange-300" href="/job-sources">
             <Plug className="size-4" />

@@ -6,6 +6,7 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  experimental: { proxyClientMaxBodySize: "16mb" },
   output: "standalone",
   outputFileTracingRoot: projectRoot,
   allowedDevOrigins: ["127.0.0.1", "localhost"],

@@ -284,6 +284,12 @@ function showStartupError(error) {
 async function loadDashboard(startUrl) {
   const target = app.isPackaged ? dashboardUrl(startUrl) : startUrl;
   setSplashStatus("Opening dashboard…", target);
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const next = new URL(url), appUrl = new URL(target);
+    if (next.origin === appUrl.origin) return { action: "allow" };
+    if (next.protocol === "https:") void shell.openExternal(next.href).catch(() => {});
+    return { action: "deny" };
+  });
   await mainWindow.loadURL(target);
 }
 
