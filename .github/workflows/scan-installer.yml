@@ -60,4 +60,6 @@ jobs:
             7z x -y "-o$archive.contents" "$archive" >/dev/null
           done < <(find unpacked -type f -iname '*.7z' -print0)
           docker pull clamav/clamav:stable
-          docker run --rm --entrypoint clamscan             -v "$PWD/setup:/installer:ro" -v "$PWD/unpacked:/unpacked:ro"             clamav/clamav:stable --recursive --infected --fail-if-cvd-older-than=7             --max-filesize=1500M --max-scansize=3500M /installer /unpacked
+          docker volume create scan-db
+          docker run --rm -v scan-db:/var/lib/clamav --entrypoint freshclam clamav/clamav:stable --stdout
+          docker run --rm -v scan-db:/var/lib/clamav:ro --entrypoint clamscan             -v "$PWD/setup:/installer:ro" -v "$PWD/unpacked:/unpacked:ro"             clamav/clamav:stable --recursive --infected --fail-if-cvd-older-than=7             --max-filesize=1500M --max-scansize=3500M /installer /unpacked
