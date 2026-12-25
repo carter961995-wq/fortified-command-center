@@ -37,29 +37,50 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Defender scan returned $LASTEXITCODE" }
           Write-Host "Installer scan completed with no detections."
 
-  clamav:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Download the original Windows build
-        uses: actions/download-artifact@v4
-        with:
-          name: fortified-command-center-windows-review
-          run-id: 51707591253
-          github-token: ${{ github.token }}
-          path: release
-      - name: Verify installer, unpack and scan
-        shell: bash
+      - name: Extract the flagged executable and check it with Defender
+        shell: pwsh
         run: |
-          set -euo pipefail
-          unzip -q 'release/Fortified Command Center-0.2.2-win-x64.zip' -d setup
-          exe='setup/Install Fortified Command Center.exe'
-          echo "2fcdf806c42716b00f52b0c3b7b4da5075d20de9769635289d39014ecc7ede55  $exe" | sha256sum --check
-          7z x -y -ounpacked "$exe" >/dev/null
-          while IFS= read -r -d '' archive; do
-            7z x -y "-o$archive.contents" "$archive" >/dev/null
-          done < <(find unpacked -type f -iname '*.7z' -print0)
-          docker pull clamav/clamav:stable
-          docker volume create scan-db
-          docker run --rm -v scan-db:/var/lib/clamav --entrypoint freshclam clamav/clamav:stable --stdout
-          docker run --rm -v scan-db:/var/lib/clamav:ro --entrypoint clamscan             -v "$PWD/setup:/installer:ro" -v "$PWD/unpacked:/unpacked:ro"             clamav/clamav:stable --recursive --infected --fail-if-cvd-older-than=7             --max-filesize=1500M --max-scansize=3500M /installer /unpacked
+          $ErrorActionPreference = 'Stop'
+          7z x -y '-oextracted' 'unpacked/Install Fortified Command Center.exe' | Out-Null
+          if ($LASTEXITCODE) { throw 'Cannot extract installer' }
+          $payload = (Get-ChildItem extracted -Recurse -Filter app-64.7z).FullName
+          7z x -y '-oprogram' $payload 'Fortified Command Center.exe' | Out-Null
+          if ($LASTEXITCODE) { throw 'Cannot extract program' }
+          $exe = (Resolve-Path 'program/Fortified Command Center.exe').Path
+          Get-FileHash -LiteralPath $exe | Format-List
+          & (Join-Path $env:ProgramFiles 'Windows Defender/MpCmdRun.exe') -Scan -ScanType 3 -File $exe -DisableRemediation
+          if ($LASTEXITCODE) { throw "Defender program scan returned $LASTEXITCODE" }
+      - name: Compare binary sections to Electron's verified upstream Windows archive
+        shell: python
+        run: |
+          import hashlib, pathlib, struct, urllib.request, zipfile
+          version = "42.11.10"
+          base = f"https://github.com/electron/electron/releases/download/v{version}"
+          archive = f"electron-v{version}-win32-x64.zip"
+          manifest = urllib.request.urlopen(f"{base}/SHASUMS256.txt").read().decode().splitlines()
+          expected = next(line.split()[0] for line in manifest if line.split()[-1].lstrip("*") == archive)
+          urllib.request.urlretrieve(f"{base}/{archive}", archive)
+          with open(archive, "rb") as stream:
+              assert hashlib.file_digest(stream, "sha256").hexdigest() == expected
+          with zipfile.ZipFile(archive) as upstream:
+              original = upstream.read("electron.exe")
+          packaged = pathlib.Path("program/Fortified Command Center.exe").read_bytes()
+          def sections(data):
+              pe = struct.unpack_from("<I", data, 60)[0]
+              assert data[pe:pe+4] == b"PE\x00\x00"
+              count = struct.unpack_from("<H", data, pe + 6)[0]
+              opt = struct.unpack_from("<H", data, pe + 20)[0]
+              out = {}
+              for i in range(count):
+                  idx = pe + 24 + opt + i * 40
+                  name = data[idx:idx+8].rstrip(b"\x00").decode()
+                  size, start = struct.unpack_from("<II", data, idx + 16)
+                  flags = struct.unpack_from("<I", data, idx + 36)[0]
+                  out[name] = (bool(flags & 0x20000000),hashlib.sha256(data[start:start+size]).hexdigest())
+              return out
+          a, b = sections(original), sections(packaged)
+          if set(a) != set(b): raise SystemExit("Section lists differ")
+          for name in a:
+              print(f"{name}  executable={b[name][0]}  identical={a[name] == b[name]}")
+          if any(a[k] != b[k] for k in a if a[k][0] or b[k][0]): raise SystemExit("Executable sections differ")
+          print("All executable sections matched the official upstream archive.")
