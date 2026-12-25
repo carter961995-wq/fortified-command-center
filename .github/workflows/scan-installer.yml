@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   defender:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 20
     steps:
       - name: Download the original Windows build
@@ -26,7 +26,9 @@ jobs:
           if ($hash -ne '2fcdf806c42716b00f52b0c3b7b4da5075d20de9769635289d39014ecc7ede55') { throw "Installer hash mismatch" }
           Write-Host "Verified installer SHA256 $hash"
           if ((Get-Service WinDefend).Status -ne 'Running') { Start-Service WinDefend }
-          try { Update-MpSignature -ErrorAction Stop } catch { Write-Warning $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Continue
+          try { Update-MpSignature -UpdateSource MMPC -ErrorAction Stop } catch { Write-Warning $_ }
+          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureLastUpdated,AntivirusSignatureVersion
           $health = Get-MpComputerStatus
           if (!$health.AntivirusEnabled -or !$health.AMServiceEnabled -or !$health.AntivirusSignatureLastUpdated -or $health.AntivirusSignatureLastUpdated -lt (Get-Date).AddDays(-7)) { throw "Defender or recent signatures unavailable" }
           Write-Host "Defender engine $($health.AMEngineVersion), signatures $($health.AntivirusSignatureVersion) updated $($health.AntivirusSignatureLastUpdated.ToUniversalTime().ToString('o'))"
@@ -34,3 +36,28 @@ jobs:
           & $cli -Scan -ScanType 3 -File $file -DisableRemediation
           if ($LASTEXITCODE -ne 0) { throw "Defender scan returned $LASTEXITCODE" }
           Write-Host "Installer scan completed with no detections."
+
+  clamav:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download the original Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: fortified-command-center-windows-review
+          run-id: 51707591253
+          github-token: ${{ github.token }}
+          path: release
+      - name: Verify installer, unpack and scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q 'release/Fortified Command Center-0.2.2-win-x64.zip' -d setup
+          exe='setup/Install Fortified Command Center.exe'
+          echo "2fcdf806c42716b00f52b0c3b7b4da5075d20de9769635289d39014ecc7ede55  $exe" | sha256sum --check
+          7z x -y -ounpacked "$exe" >/dev/null
+          while IFS= read -r -d '' archive; do
+            7z x -y "-o$archive.contents" "$archive" >/dev/null
+          done < <(find unpacked -type f -iname '*.7z' -print0)
+          docker pull clamav/clamav:stable
+          docker run --rm --entrypoint clamscan             -v "$PWD/setup:/installer:ro" -v "$PWD/unpacked:/unpacked:ro"             clamav/clamav:stable --recursive --infected --fail-if-cvd-older-than=7             --max-filesize=1500M --max-scansize=3500M /installer /unpacked
