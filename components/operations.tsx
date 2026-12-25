@@ -988,7 +988,13 @@ export default function Operations(p: Props) {
           crews={p.subs.map((s) => s.name)}
           invoices={p.invoices}
           orders={p.jobs.map((j) => j.order)}
-          onSave={(entry) => save({ action: "save", entry })}
+          onSave={(entry) => {
+            if (entry.kind === "document" && !entry.parent) {
+              const matches = p.subs.filter(s => norm(s.name) === norm(entry.scope));
+              if (matches.length === 1) return save({ action: "save", entry: {...entry, parent: matches[0].id} });
+            }
+            return save({ action: "save", entry });
+          }}
           onRemove={(id) => save({ action: "removeAllocation", id })}
           onClose={() => edit(null)}
         />

@@ -371,6 +371,7 @@ try {
   await page
     .getByRole("button", { name: "Save Subcontractor", exact: true })
     .click();
+  await page.getByText("Contact, coverage and rates",{exact:true}).click();
   await page.getByText("555-0100", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: "Add document", exact: true }).click();
   dialog = page.getByRole("dialog");
@@ -398,7 +399,7 @@ try {
   await page
     .getByRole("link", { name: "Acceptance profile company", exact: true })
     .click();
-  assert.equal(new URL(page.url()).pathname, contractorPath);
+  await page.waitForURL(url => url.pathname === contractorPath);
   console.log(
     "Created and edited a subcontractor, verified PDF contents and company-folder separation.",
   );
@@ -411,6 +412,7 @@ try {
   await restarted
     .getByRole("link", { name: "Open Acceptance tax file" })
     .waitFor();
+  await restarted.getByText("Contact, coverage and rates",{exact:true}).click();
   await restarted.getByText("555-0100", { exact: true }).first().waitFor();
   await visit(restarted, "/operations?view=reviews");
   await restarted

@@ -308,7 +308,7 @@ export async function ModuleDetailPage({ slug, id }: { slug: string; id: string 
         <>
           {def.slug === "work-orders" ? <WorkOrderPipeline record={record} /> : null}
           {slug === "subcontractors" ? <>
-            <details className="rounded-lg border p-4" open><summary className="cursor-pointer font-bold">Contact, coverage and rates</summary><DetailGrid def={def} record={record} /></details>
+            <details className="rounded-lg border p-4"><summary className="cursor-pointer font-bold">Contact, coverage and rates</summary><DetailGrid def={def} record={record} /></details>
             <ContractorDocuments owner={id} name={String(record.company_name)} />
             <details className="rounded-lg border p-4"><summary className="cursor-pointer font-bold">Edit subcontractor information</summary><RecordForm def={def} record={record} id={id} /></details>
           </> : <>
