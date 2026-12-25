@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   verify-windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
+    outputs:
+      installer_sha256: ${{ steps.scan.outputs.installer_sha256 }}
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       NEXT_PUBLIC_DEMO_MODE: "false"
@@ -38,7 +40,40 @@ jobs:
         run: npm run test:desktop-pack
 
       - name: Build Windows desktop app
+        env:
+          WIN_CSC_LINK: ${{ github.ref == 'refs/heads/main' && (secrets.WINDOWS_CERTIFICATE || secrets.WIN_CSC_LINK) || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && (secrets.WINDOWS_CERTIFICATE_PASSWORD || secrets.WIN_CSC_KEY_PASSWORD) || '' }}
         run: npm run desktop:dist:win
+
+      - name: Scan installer and application with Microsoft Defender
+        id: scan
+        shell: pwsh
+        env:
+          EXPECT_SIGNED: ${{ github.ref == 'refs/heads/main' && (secrets.WINDOWS_CERTIFICATE != '' || secrets.WIN_CSC_LINK != '') }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-Service WinDefend).Status -ne 'Running') { Start-Service WinDefend }
+          Set-MpPreference -DisableRealtimeMonitoring $false
+          Update-MpSignature -UpdateSource MMPC
+          $health = Get-MpComputerStatus
+          if (!$health.AntivirusEnabled -or !$health.AMServiceEnabled -or !$health.AntivirusSignatureLastUpdated -or $health.AntivirusSignatureLastUpdated -lt (Get-Date).AddDays(-7)) {
+            throw 'Microsoft Defender needs current signatures and an active antivirus service.'
+          }
+          Write-Host "Defender signatures $($health.AntivirusSignatureVersion)"
+          $installer = (Resolve-Path 'dist-desktop/Install Fortified Command Center.exe').Path
+          $program = (Resolve-Path 'dist-desktop/win-unpacked/Fortified Command Center.exe').Path
+          foreach ($file in @($installer, $program)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            Write-Host "$(Split-Path -Leaf $file): Authenticode $($signature.Status)"
+            if ($signature.Status -ne 'Valid' -and ($signature.Status -ne 'NotSigned' -or $env:EXPECT_SIGNED -eq 'true')) {
+              throw "Invalid publisher signature for $file"
+            }
+            & (Join-Path $env:ProgramFiles 'Windows Defender/MpCmdRun.exe') -Scan -ScanType 3 -File $file -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Defender scan returned $LASTEXITCODE for $file" }
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
+          Write-Host "Installer SHA-256 $hash"
+          "installer_sha256=$hash" >> $env:GITHUB_OUTPUT
 
       - name: Install Windows app and verify workflows
         shell: pwsh
@@ -53,10 +88,52 @@ jobs:
           node scripts/desktop-qa/run.mjs "$exe"
           exit $LASTEXITCODE
 
-      - name: Upload Windows review ZIP
+      - name: Stage Windows ZIP for independent scan
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-scan-input
+          retention-days: 1
+          path: dist-desktop/Fortified Command Center-*-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  scan-and-release:
+    needs: verify-windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-scan-input
+          path: release
+
+      - name: Scan the exact installer and its expanded contents with ClamAV
+        shell: bash
+        env:
+          INSTALLER_SHA256: ${{ needs.verify-windows.outputs.installer_sha256 }}
+        run: |
+          set -euo pipefail
+          zips=(release/*.zip)
+          [[ ${#zips[@]} -eq 1 ]]
+          unzip -q "${zips[0]}" -d installer
+          exe='installer/Install Fortified Command Center.exe'
+          echo "$INSTALLER_SHA256  $exe" | sha256sum --check
+          7z x -y -oexpanded "$exe" >/dev/null
+          payload='expanded/$PLUGINSDIR/app-64.7z'
+          7z x -y -oprogram "$payload" >/dev/null
+          test -s 'program/Fortified Command Center.exe'
+          docker pull clamav/clamav:stable
+          docker volume create signatures
+          docker run --rm -v signatures:/var/lib/clamav --entrypoint freshclam clamav/clamav:stable --stdout
+          docker run --rm -v signatures:/var/lib/clamav:ro -v "$PWD/installer:/installer:ro" \
+            -v "$PWD/expanded:/expanded:ro" -v "$PWD/program:/program:ro" --entrypoint clamscan clamav/clamav:stable \
+            --recursive --infected --fail-if-cvd-older-than=7 --max-filesize=1500M --max-scansize=3500M \
+            /installer /expanded /program
+
+      - name: Publish verified Windows download
         uses: actions/upload-artifact@v4
         with:
           name: fortified-command-center-windows-review
-          path: dist-desktop/Fortified Command Center-*-win-x64.zip
+          path: release/*.zip
           if-no-files-found: error
           compression-level: 0

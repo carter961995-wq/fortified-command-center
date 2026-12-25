@@ -10,33 +10,16 @@ const installerName = "Install Fortified Command Center.exe";
 
 const instructions = `Fortified Command Center — Windows download
 
-Use the Codemagic workflow named "Fortified Command Center Windows Download"
-(not the Web Build workflow and not the Mac Download workflow).
+1. Extract the ZIP and open Install Fortified Command Center.exe.
+2. Finish setup. Open Fortified Command Center from the Desktop or Start menu.
+3. The dashboard opens after the local server starts. If startup fails, use Retry.
+4. To load your private data, open National Operations and select Import operating records.
 
-Codemagic does not list .exe files as standalone downloads. Bare installers are
-packed into a generic "*_artifacts.zip", which is easy to mistake for the app.
-The standalone .zip from this workflow contains the Windows installer.
-
-What to download
-1. Prefer the standalone .zip named like:
-   Fortified Command Center-*-win-x64.zip
-2. If you only see "*_artifacts.zip", unzip that first — the installer is inside
-
-How to install / open
-1. Unzip the download
-2. Double-click "Install Fortified Command Center.exe"
-3. Finish the installer. It creates Desktop and Start Menu shortcuts.
-4. Open "Fortified Command Center" from the Desktop or Start Menu
-5. Windows SmartScreen may warn on an unsigned build:
-   - More info → Run anyway
-   - Or right-click the file → Properties → Unblock → Apply, then open it
-6. The first launch opens a "Starting local server" window, then the dashboard.
-   This can take a couple of minutes while Windows Defender scans the unsigned app.
-   If Windows says "Not responding", leave it open — do not force-close it yet.
-   If you see "failed to start", choose Retry. The log is at:
-   %APPDATA%\\Fortified Command Center\\desktop-server.log
-
-The "Fortified Command Center Web Build" artifacts are not a Windows app.
+For GitHub builds, the verified Windows download is published after the
+Windows installation test and the Microsoft Defender and ClamAV scans pass.
+If Windows identifies a threat, leave the file blocked and check the scan results
+for the exact release. Your computer's download prompt also shows the publisher
+when the installer has a trusted signature.
 `;
 
 const entries = await readdir(outDir, { withFileTypes: true }).catch(() => null);
