@@ -57,6 +57,24 @@ export const entrySchema = z
       .regex(/^(?:\d{1,12}(?:\.\d{1,2})?)?$/, "Use dollars and cents."),
     note: text,
     source: text,
+    fileUrl: z
+      .string()
+      .max(3000)
+      .refine(
+        (s) =>
+          !s ||
+          /^\/api\/contractor-files\/[0-9a-f-]{36}$/i.test(s) ||
+          (() => {
+            try {
+              const u = new URL(s);
+              return u.protocol === "https:" && !u.username && !u.password;
+            } catch {
+              return false;
+            }
+          })(),
+        "Enter an HTTPS document link.",
+      )
+      .optional(),
     parent: short,
     order: short,
   })
@@ -179,3 +197,47 @@ export const registerSchema = z.object({
   entries: z.array(entrySchema).max(40000),
 });
 export type Register = z.infer<typeof registerSchema>;
+
+export const COMPANY_DOCUMENT_OWNER = "fortified-company";
+export function documentsForOwner(
+  entries: Entry[],
+  owner: string,
+  name: string,
+) {
+  return entries
+    .filter(
+      (r) =>
+        r.kind === "document" &&
+        (r.parent
+          ? r.parent === owner
+          : owner !== COMPANY_DOCUMENT_OWNER && norm(r.scope) === norm(name)),
+    )
+    .sort(
+      (a, b) =>
+        Number(/w[ -]?9/i.test(b.label)) - Number(/w[ -]?9/i.test(a.label)) ||
+        a.label.localeCompare(b.label),
+    );
+}
+
+/** Fill missing source files on older imports without replacing locally edited fields. */
+export function mergeDocumentLinks(existing: Entry[], incoming: Entry[]) {
+  const byId = new Map(incoming.map((r) => [r.id, r]));
+  const currentIds = new Set(existing.map((r) => r.id));
+  return existing
+    .map((old) => {
+      const fresh = byId.get(old.id);
+      if (
+        old.kind !== "document" ||
+        fresh?.kind !== "document" ||
+        norm(old.scope) !== norm(fresh.scope) ||
+        (old.parent && fresh.parent && old.parent !== fresh.parent)
+      )
+        return old;
+      return {
+        ...old,
+        parent: old.parent || fresh.parent,
+        fileUrl: old.fileUrl || fresh.fileUrl,
+      };
+    })
+    .concat(incoming.filter((r) => !currentIds.has(r.id)));
+}

@@ -76,7 +76,7 @@ export function DataTable({
             ) : rows.map((row) => (
               <tr className="hover:bg-orange-500/5" key={String(row.id)}>
                 {columns.map((column, index) => (
-                  <td className={`px-4 py-3 ${index === 0 ? "font-black text-white" : "text-slate-300"}`} key={column.key}>{formatCell(row, column)}</td>
+                  <td className={`px-4 py-3 ${index === 0 ? "font-black text-white" : "text-slate-300"}`} key={column.key}>{slug === "subcontractors" && column.key === primaryKey ? <Link href={`/${slug}/${row.id}`} className="underline">{formatCell(row,column)}</Link> : formatCell(row, column)}</td>
                 ))}
                 <td className="px-4 py-3"><Link className="font-black text-orange-400 hover:text-orange-300" href={`${basePath}/${String(row.id)}`}>View</Link></td>
               </tr>

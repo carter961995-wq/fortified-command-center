@@ -344,11 +344,74 @@ try {
   console.log(
     "Compliance, estimate, PDF, payment, deposit allocation and review passed.",
   );
+  await visit(page, "/dashboard");
+  await page.locator("header").getByRole("link",{name:"Subcontractor Map",exact:true}).click();
+  await page.getByRole("link",{name:"Contractor directory"}).click();
+  await page
+    .getByRole("link", { name: "New Subcontractor", exact: true })
+    .first()
+    .click();
+  await page
+    .getByLabel("Company name", { exact: true })
+    .fill("Acceptance profile company");
+  await page.getByLabel("Owner name", { exact: true }).fill("Test contact");
+  await page.locator("[name=city]").fill("Alexandria");
+  await page.locator("[name=state]").fill("LA");
+  await page
+    .getByRole("button", { name: "Create Subcontractor", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Acceptance profile company", exact: true })
+    .waitFor();
+  const contractorPath = new URL(page.url()).pathname;
+  await page
+    .getByText("Edit subcontractor information", { exact: true })
+    .click();
+  await page.getByLabel("Phone", { exact: true }).fill("555-0100");
+  await page
+    .getByRole("button", { name: "Save Subcontractor", exact: true })
+    .click();
+  await page.getByText("555-0100", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Add document", exact: true }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Document type").fill("Acceptance tax file");
+  await dialog
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "fixture.pdf",
+      mimeType: "application/pdf",
+      buffer: await pdf.body(),
+    });
+  await saveDialog(page);
+  const fileLink = page.getByRole("link", { name: "Open Acceptance tax file" });
+  await fileLink.waitFor();
+  const filePath = await fileLink.getAttribute("href");
+  const uploaded = await page.request.get(new URL(filePath, page.url()).href);
+  assert.equal(uploaded.status(), 200);
+  assert.deepEqual(await uploaded.body(), await pdf.body());
+  await visit(page, "/company-documents");
+  assert.equal(
+    await page.getByRole("link", { name: "Open Acceptance tax file" }).count(),
+    0,
+  );
+  await visit(page, "/subcontractors");
+  await page
+    .getByRole("link", { name: "Acceptance profile company", exact: true })
+    .click();
+  assert.equal(new URL(page.url()).pathname, contractorPath);
+  console.log(
+    "Created and edited a subcontractor, verified PDF contents and company-folder separation.",
+  );
   const healthUrl = new URL("/api/health", page.url());
   await app.close();
   app = undefined;
   await waitForServerExit(healthUrl);
   const restarted = await launch();
+  await visit(restarted, contractorPath);
+  await restarted
+    .getByRole("link", { name: "Open Acceptance tax file" })
+    .waitFor();
+  await restarted.getByText("555-0100", { exact: true }).first().waitFor();
   await visit(restarted, "/operations?view=reviews");
   await restarted
     .getByRole("button", { name: "Acceptance weekly review" })

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ContractorDocuments from "./contractor-documents";
 import { notFound } from "next/navigation";
 import { addInvoiceAdjustmentAction, addInvoiceLineItemAction, addJobCostAction, addMaintenanceVisitAction, addPaymentAction, addQuoteLineItemAction, advanceWorkOrderStatusAction, createRecordAction, createWorkOrderFromVisitAction, updateRecordAction } from "../lib/actions";
 import { displayValue, formatDate, money, nextWorkOrderStatus, percent, type PlainRow } from "../lib/business";
@@ -94,6 +95,7 @@ export async function ModuleListPage({ slug, page = 1, q = "", status = "" }: { 
   return (
     <div className="grid min-w-0 gap-6">
       <PageHeader title={def.label} description={def.description} action={<ButtonLink href={`/${def.slug}/new`}>New {def.singular}</ButtonLink>} />
+      {slug === "subcontractors" && <div className="flex gap-4"><Link className="font-bold underline" href="/subcontractor-map">Subcontractor Map</Link><Link className="font-bold underline" href="/company-documents">Fortified company documents</Link></div>}
       <ErrorNotice message={result.error} />
       {empty ? <EmptyState title={`No ${def.label.toLowerCase()} yet`} description={`Create the first ${def.singular.toLowerCase()} to start tracking this part of the business.`} action={<ButtonLink href={`/${def.slug}/new`}>New {def.singular}</ButtonLink>} /> : (
         <DataTable
@@ -305,11 +307,17 @@ export async function ModuleDetailPage({ slug, id }: { slug: string; id: string 
       {record ? (
         <>
           {def.slug === "work-orders" ? <WorkOrderPipeline record={record} /> : null}
+          {slug === "subcontractors" ? <>
+            <details className="rounded-lg border p-4" open><summary className="cursor-pointer font-bold">Contact, coverage and rates</summary><DetailGrid def={def} record={record} /></details>
+            <ContractorDocuments owner={id} name={String(record.company_name)} />
+            <details className="rounded-lg border p-4"><summary className="cursor-pointer font-bold">Edit subcontractor information</summary><RecordForm def={def} record={record} id={id} /></details>
+          </> : <>
           <DetailGrid def={def} record={record} />
           <div>
             <h2 className="mb-4 text-xl font-black">Edit {def.singular}</h2>
             <RecordForm def={def} record={record} id={id} />
           </div>
+          </>}
           {def.slug === "work-orders" ? <WorkOrderRelated record={record} /> : null}
           {def.slug === "invoices" ? <InvoiceRelated record={record} /> : null}
           {def.slug === "quotes" ? <QuoteRelated record={record} /> : null}

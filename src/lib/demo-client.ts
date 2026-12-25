@@ -1178,8 +1178,8 @@ function workOrderFinancials() {
 export function importOperatingRecords(pack: unknown) {
   ensureStore(false);
   const existing = loadLocalSnapshotSync() ?? {};
-  const {tables,added} = mergePack(existing,pack);
-  if (added) saveLocalSnapshotSync(tables);
+  const {tables,added,remap,enriched} = mergePack(existing,pack);
+  if (added || enriched) saveLocalSnapshotSync(tables);
   applyLocalSnapshot();
-  return added;
+  return {added, remap};
 }

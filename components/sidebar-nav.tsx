@@ -34,6 +34,7 @@ const navIcons = {
   Jobs: BriefcaseBusiness,
   Invoicing: ReceiptText,
   "Measurement Tool": Ruler,
+  Subcontractors: Users,
   "Subcontractor Map": Map,
   "Website Extractor": Globe,
   Documents: FileText,

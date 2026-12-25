@@ -411,6 +411,8 @@ export const featurePageMap = Object.fromEntries(featurePages.map((page) => [pag
 
 export const navItems = [
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/subcontractor-map", label: "Subcontractor Map" },
+  { href: "/subcontractors", label: "Subcontractors" },
   { href: "/operations", label: "National Operations" },
   { href: "/planner", label: "Planner" },
   { href: "/leads", label: "Leads" },
@@ -421,7 +423,6 @@ export const navItems = [
   { href: "/jobs", label: "Jobs" },
   { href: "/invoices", label: "Invoicing" },
   { href: "/measurement-tool", label: "Measurement Tool" },
-  { href: "/subcontractor-map", label: "Subcontractor Map" },
   { href: "/website-extractor", label: "Website Extractor" },
   { href: "/documents", label: "Documents" },
   { href: "/notepad", label: "Notepad" },

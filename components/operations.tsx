@@ -417,7 +417,7 @@ export default function Operations(p: Props) {
         r.date || "—",
         ...(["rate", "snapshot"].includes(kind) ? [money(r.amount)] : []),
         <>
-          {r.note} <Evidence value={r.source} />
+          {r.note} <Evidence value={r.source} /> {r.fileUrl && <a href={r.fileUrl} target="_blank" rel="noreferrer">Open document</a>}
         </>,
       ])}
     />
@@ -772,6 +772,7 @@ export default function Operations(p: Props) {
             title="Document register"
             action={newButton("document", "Add document")}
           >
+            <Link href="/company-documents">Fortified company documents</Link>
             <p>
               Track the document source, request or receipt, and expiration.
               Expirations within 30 days appear here.
