@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { matchesTradeFilter, tradeOptions } from "../lib/contractor-trades";
 import { MapPin, Radio, RefreshCw } from "lucide-react";
 
 type Contractor = {
@@ -11,6 +12,8 @@ type Contractor = {
   state?: string;
   serviceStates: string[];
   trades: string[];
+  filterTrades?: string[];
+  tradeHint?: string;
   preferred: boolean;
   status: string;
 };
@@ -58,6 +61,8 @@ export function DispatchMonitorPanel() {
   const [states, setStates] = useState("");
   const [cities, setCities] = useState("");
   const [trades, setTrades] = useState("");
+  const [crewTrade, setCrewTrade] = useState("");
+  const filteredContractors = contractors.filter((contractor) => matchesTradeFilter(contractor.filterTrades ?? contractor.trades, crewTrade));
   const [subcontractorId, setSubcontractorId] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -67,7 +72,6 @@ export function DispatchMonitorPanel() {
     if (!response.ok) return;
     setRoutes(body.routes ?? []);
     setContractors(body.contractors ?? []);
-    if (!subcontractorId && body.contractors?.[0]?.id) setSubcontractorId(body.contractors[0].id);
   }
 
   async function loadState() {
@@ -88,7 +92,6 @@ export function DispatchMonitorPanel() {
       window.clearTimeout(start);
       window.clearInterval(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function tick(action: "start" | "stop" | "tick") {
@@ -265,18 +268,26 @@ export function DispatchMonitorPanel() {
           <input className="rounded-lg border border-[#2a4063] bg-[#0c172b] px-3 py-2 text-sm text-white" onChange={(event) => setStates(event.target.value)} placeholder="States, such as LA, MS" value={states} />
           <input className="rounded-lg border border-[#2a4063] bg-[#0c172b] px-3 py-2 text-sm text-white" onChange={(event) => setCities(event.target.value)} placeholder="Cities, optional" value={cities} />
           <input className="rounded-lg border border-[#2a4063] bg-[#0c172b] px-3 py-2 text-sm text-white" onChange={(event) => setTrades(event.target.value)} placeholder="Trades, optional, such as gate" value={trades} />
-          <select className="rounded-lg border border-[#2a4063] bg-[#0c172b] px-3 py-2 text-sm text-white" onChange={(event) => setSubcontractorId(event.target.value)} value={subcontractorId}>
-            {contractors.length ? (
-              contractors.map((contractor) => (
+          <label>Filter contractors by trade
+            <select value={crewTrade} onChange={(event) => {
+              const next = event.target.value;
+              setCrewTrade(next);
+              if (!contractors.some((c) => c.id === subcontractorId && matchesTradeFilter(c.filterTrades ?? c.trades, next))) setSubcontractorId("");
+            }}>
+              <option value="">All trades</option>
+              {tradeOptions(contractors.map((c) => ({ trades: c.filterTrades ?? c.trades }))).map((trade) => <option key={trade}>{trade}</option>)}
+            </select>
+          </label>
+          <select aria-label="Route contractor" required className="rounded-lg border border-[#2a4063] bg-[#0c172b] px-3 py-2 text-sm text-white" onChange={(event) => setSubcontractorId(event.target.value)} value={subcontractorId}>
+            <option value="">{filteredContractors.length ? "Choose contractor…" : contractors.length ? "No matching contractors" : "Add a subcontractor first"}</option>
+            {filteredContractors.map((contractor) => (
                 <option key={contractor.id} value={contractor.id}>
                   {contractor.companyName}
+                  {contractor.tradeHint && ` · ${contractor.tradeHint}`}
                   {contractor.serviceStates.length ? ` · ${contractor.serviceStates.join(", ")}` : ""}
                   {contractor.status !== "active" ? ` · ${contractor.status}` : ""}
                 </option>
-              ))
-            ) : (
-              <option value="">Add a subcontractor first</option>
-            )}
+              ))}
           </select>
           <button className="rounded-lg border border-orange-400 px-3 py-2 text-sm font-black text-orange-200" disabled={isPending || !subcontractorId} type="submit">
             Save location route

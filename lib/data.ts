@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { contractorDirectory, directoryProfile, tradeLabel } from "./contractor-trades";
 import { businessToday, calculateProfit, calendarDate, endOfBusinessWeek, startOfBusinessWeek, type PlainRow } from "./business";
 import { summarizeCrewMapPerformance, type CrewMapPerformance } from "./subcontractor-map-performance";
 import { moduleMap, modules, type ModuleDefinition } from "./schema";
@@ -96,6 +98,24 @@ export async function fetchModuleRows(def: ModuleDefinition): Promise<QueryResul
   return { data: rows, error };
 }
 
+export async function fetchContractorDirectory(filters: { page: number; q: string; status: string; trade: string }) {
+  const def = moduleMap.subcontractors;
+  const trade = tradeLabel(filters.trade);
+  const { data, error } = await fetchModuleRows(def);
+  return { ...contractorDirectory(data, searchableColumns(def), { ...filters, trade }, MODULE_PAGE_SIZE), trade, error };
+}
+
+// Read the complete narrow roster once per request, including crews beyond the first 50.
+const contractorOptions = cache(async () => {
+  const { data, error } = await fetchModuleRows({ ...moduleMap.subcontractors, select: "id,company_name,trades,status,notes" });
+  if (error) throw new Error(error);
+  return data.map((row) => {
+    const { trades, hint } = directoryProfile(row);
+    const label = [row.company_name ?? row.id, row.status !== "active" && row.status, hint].filter(Boolean).join(" · ");
+    return { value: String(row.id), label, trades };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+});
+
 export async function searchRelationOptions(
   relation: { table: string; value: string; label: string; orderBy?: string },
   query = "",
@@ -146,6 +166,7 @@ export async function fetchRelationOptions(fields: ModuleDefinition["fields"]) {
   const entries = await Promise.all(
     relationFields.map(async (field) => {
       const relation = field.relation!;
+      if (relation.table === "subcontractors") return [field.name, await contractorOptions()] as const;
       const { data } = await supabase
         .from(relation.table)
         .select([relation.value, relation.label].join(","))

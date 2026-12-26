@@ -116,7 +116,7 @@ function EmailInboxPage({ googleMessage }: { googleMessage?: string }) {
   return <EmailInboxPanel googleMessage={googleMessage} />;
 }
 
-async function SubcontractorMapPage() {
+async function SubcontractorMapPage({ trade }: { trade: string }) {
   if (isSupabaseConfigured() && !isDemoMode()) {
     const { user, profile } = await getSessionContext();
     if (!user) redirect("/login");
@@ -144,6 +144,8 @@ async function SubcontractorMapPage() {
       />
       <ErrorNotice message={error ?? jobError} />
       <SubcontractorMapPanel
+        key={trade}
+        initialTrade={trade}
         subcontractors={toSubcontractorPins(subs)}
         workOrders={toWorkOrderPins(jobs)}
         performance={performance.evidence}
@@ -187,7 +189,7 @@ async function FenceBiblePage() {
   return <FenceBiblePanel initialBusiness={store.business} initialKnowledge={store.knowledge} />;
 }
 
-export async function FeaturePage({ slug, googleMessage, query = "" }: { slug: string; googleMessage?: string; query?: string }) {
+export async function FeaturePage({ slug, googleMessage, query = "", trade = "" }: { slug: string; googleMessage?: string; query?: string; trade?: string }) {
   const page = featurePageMap[slug];
   if (slug === "planner") return <PlannerPage />;
   if (slug === "leads") return <LeadsPage />;
@@ -199,7 +201,7 @@ export async function FeaturePage({ slug, googleMessage, query = "" }: { slug: s
   if (slug === "job-intake") return <JobIntakePanel />;
   if (slug === "email-inbox") return <EmailInboxPage googleMessage={googleMessage} />;
   if (slug === "measurement-tool") return <MeasurementTool />;
-  if (slug === "subcontractor-map") return <SubcontractorMapPage />;
+  if (slug === "subcontractor-map") return <SubcontractorMapPage trade={trade} />;
   if (slug === "invoices") return <InvoicingToolPage />;
   if (slug === "website-extractor") return <WebsiteExtractorPanel />;
   if (slug === "fence-bible") return <FenceBiblePage />;

@@ -7,7 +7,8 @@ import { useMemo, useState } from "react";
 import { Loader2, MapPin, Plus, Radar, Search, Satellite } from "lucide-react";
 import { approveWorkOrderDispatch, assignWorkOrderSubcontractor } from "../lib/actions";
 import { formatDate, money } from "../lib/business";
-import { crewPerformanceForTrade, type CrewMapPerformance } from "../lib/subcontractor-map-performance";
+import { crewPerformanceForFilter, crewPerformanceForTrade, type CrewMapPerformance } from "../lib/subcontractor-map-performance";
+import { tradeOptions, tradeLabel } from "../lib/contractor-trades";
 import { coverageMatch, isActiveMapCrew, matchesTradeFilter } from "../lib/subcontractor-map-coverage";
 import type { SubcontractorMapPin, WorkOrderMapPin } from "../lib/subcontractor-pins";
 
@@ -23,11 +24,13 @@ const LeafletMap = dynamic(() => import("./subcontractor-map-leaflet"), {
 
 export function SubcontractorMapPanel({
   subcontractors,
+  initialTrade = "",
   workOrders,
   performance,
   costsAvailable,
   historyAvailable,
 }: {
+  initialTrade?: string;
   subcontractors: SubcontractorMapPin[];
   workOrders: WorkOrderMapPin[];
   performance: CrewMapPerformance;
@@ -36,7 +39,7 @@ export function SubcontractorMapPanel({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [tradeFilter, setTradeFilter] = useState("");
+  const [tradeFilter, setTradeFilter] = useState(() => tradeLabel(initialTrade));
   const [statusFilter, setStatusFilter] = useState("");
   const [focusJobId, setFocusJobId] = useState("");
   const [selectedId, setSelectedId] = useState<string | undefined>();
@@ -51,7 +54,7 @@ export function SubcontractorMapPanel({
   );
   const focusJob = openJobs.find((job) => job.id === focusJobId);
   const visibleJobs = useMemo(() => focusJob ? [focusJob] : openJobs, [focusJob, openJobs]);
-  const trades = useMemo(() => [...new Set(subcontractors.flatMap((pin) => pin.trades.map((trade) => trade.toLowerCase())))].sort(), [subcontractors]);
+  const trades = useMemo(() => tradeOptions(subcontractors, tradeFilter), [subcontractors, tradeFilter]);
   const statuses = useMemo(() => [...new Set(subcontractors.map((pin) => pin.status))].sort(), [subcontractors]);
   const coverage = useMemo(() => new Map(subcontractors.map((pin) => [
     pin.id,
@@ -71,7 +74,8 @@ export function SubcontractorMapPanel({
 
   const selected = visibleSubs.find((pin) => pin.id === selectedId);
   const evidenceTrade = focusJob?.trade.trim() || tradeFilter;
-  const selectedEvidence = selected ? crewPerformanceForTrade(performance, selected.id, evidenceTrade) : null;
+  const evidenceFor = focusJob?.trade.trim() ? crewPerformanceForTrade : crewPerformanceForFilter;
+  const selectedEvidence = selected ? evidenceFor(performance, selected.id, evidenceTrade) : null;
   const unassignedJobs = visibleJobs.filter((job) => !job.subcontractorId);
   const reviewJob = unassignedJobs.find((job) => job.id === reviewJobId) ?? null;
 
@@ -136,9 +140,9 @@ export function SubcontractorMapPanel({
                 {openJobs.map((job) => <option key={job.id} value={job.id}>{job.number ? `${job.number} · ` : ""}{job.title}</option>)}
               </select>
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-2">
               <label className="text-xs font-bold text-slate-300">Trade
-                <select className="mt-1 w-full min-w-0 rounded border border-slate-600 bg-slate-900 p-2 text-white" value={tradeFilter} onChange={(event) => { setTradeFilter(event.target.value); setReviewJobId(null); }}>
+                <select className="mt-1 w-full min-w-0 rounded border border-slate-600 bg-slate-900 p-2 text-white" value={tradeFilter} onChange={(event) => { setTradeFilter(event.target.value); setReviewJobId(null); setDispatchMessage(null); }}>
                   <option value="">All trades</option>
                   {trades.map((trade) => <option key={trade}>{trade}</option>)}
                 </select>
@@ -151,6 +155,8 @@ export function SubcontractorMapPanel({
               </label>
             </div>
           </div>
+          {tradeFilter && <Link className="mt-2 inline-block text-xs font-bold text-orange-300 underline"
+            href={`/subcontractors?trade=${encodeURIComponent(tradeFilter)}`}>View this trade in the directory</Link>}
           {focusJob ? (
             <div className="mt-3 rounded-lg border border-violet-400/60 p-2 text-xs text-slate-200">
               <Link href={focusJob.href} className="font-bold text-violet-200 underline">{focusJob.title}</Link>
@@ -182,8 +188,8 @@ export function SubcontractorMapPanel({
                   <p className="text-xs font-semibold text-slate-400">
                     {pin.city}, {pin.state}{pin.serviceRadius !== null ? ` · ${pin.serviceRadius} mi listed radius` : ""}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">{pin.trades.join(", ") || "Trades unverified"} · {pin.status}</p>
-                  {historyAvailable ? <p className="mt-1 text-xs text-slate-400">{crewPerformanceForTrade(performance, pin.id, evidenceTrade)?.completedCount ?? 0} documented completions · Unranked</p> : null}
+                  <p className="mt-1 text-xs text-slate-400">{pin.trades.join(", ") || "Trades unverified"} · {pin.status}{pin.tradeHint && ` · ${pin.tradeHint}`}</p>
+                  {historyAvailable ? <p className="mt-1 text-xs text-slate-400">{evidenceFor(performance, pin.id, evidenceTrade)?.completedCount ?? 0} documented completions · Unranked</p> : null}
                   {focusJob ? <p className="mt-1 text-xs text-violet-200">{coverage.get(pin.id) === "listed-state" ? "Listed service state" : "Within listed same-state radius"}</p> : null}
                 </div>
               </div>
@@ -250,7 +256,7 @@ export function SubcontractorMapPanel({
                   {!historyAvailable ? <p className="mt-2 text-xs text-slate-300">Work-order history is not available in this session.</p> : (
                     <>
                       <p className="mt-2 text-xs font-semibold text-slate-300">
-                        {evidenceTrade ? `Recorded trade: ${evidenceTrade}` : "All recorded trades"} · {selectedEvidence?.completedCount ?? 0} documented completions
+                        {evidenceTrade ? `Trade: ${evidenceTrade}` : "All recorded trades"} · {selectedEvidence?.completedCount ?? 0} documented completions
                       </p>
                       {selectedEvidence ? (
                         <>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { crewPerformanceForTrade, rankReviewedCrewEvidence, summarizeCrewMapPerformance, type ReviewedRankingJob } from "../lib/subcontractor-map-performance.ts";
+import { crewPerformanceForFilter, crewPerformanceForTrade, rankReviewedCrewEvidence, summarizeCrewMapPerformance, type ReviewedRankingJob } from "../lib/subcontractor-map-performance.ts";
 
 const job = {
   id: "job-1", subcontractor_id: "crew-1", work_order_number: "WO-1", status: "Closed",
@@ -93,4 +93,12 @@ test("ranked tiers preserve trade-offs and leave insufficient samples unranked",
   assert.deepEqual(ranked?.tiers.map((tier) => tier.map((entry) => entry.crewId)), [["clean", "fast"], ["below"]]);
   assert.deepEqual(ranked?.tiers[0][0], { crewId: "clean", count: 4, firstPass: 4, onTime: 0, withinAgreedPrice: 4 });
   assert.deepEqual(ranked?.unranked.map((entry) => entry.crewId), ["new"]);
+});
+
+test("category totals include alternate labels without changing exact job-trade evidence", () => {
+  const history = summarizeCrewMapPerformance([job, { ...job, id: "job-2", trade_type: "fencing" },
+    { ...job, id: "job-3", trade_type: "welding" }], []);
+  assert.equal(crewPerformanceForFilter(history, "crew-1", "Fencing")?.completedCount, 2);
+  assert.equal(crewPerformanceForTrade(history, "crew-1", "Fence")?.completedCount, 1);
+  assert.equal(crewPerformanceForFilter(history, "crew-1", "")?.completedCount, 3);
 });

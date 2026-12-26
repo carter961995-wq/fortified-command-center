@@ -1,3 +1,4 @@
+import { directoryProfile } from "../../../../lib/contractor-trades";
 import { NextResponse } from "next/server";
 import { requireDispatchEditor } from "../../../../lib/integrations/dispatch-owner";
 import { isDemoMode } from "../../../../lib/env";
@@ -14,7 +15,10 @@ async function loadContractors() {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return [];
   const { data } = await supabase.from("subcontractors").select("*");
-  return ((data ?? []) as Record<string, unknown>[]).map(toContractorCandidate).filter((row) => row.id);
+  return ((data ?? []) as Record<string, unknown>[]).map((row) => {
+    const { trades, hint } = directoryProfile(row);
+    return { ...toContractorCandidate(row), filterTrades: trades, tradeHint: hint };
+  }).filter((row) => row.id);
 }
 
 export async function GET() {

@@ -1,3 +1,4 @@
+import { matchesTradeFilter } from "./contractor-trades.ts";
 import { isCalendarDate, type PlainRow } from "./business.ts";
 
 const REVIEWED_COMPLETION = new Set(["Ready to Invoice", "Invoiced", "Paid", "Closed"]);
@@ -96,6 +97,26 @@ export function crewPerformanceForTrade(performance: CrewMapPerformance, crewId:
   const crew = performance[crewId];
   const trade = normalizedEvidenceTrade(involvedTrade);
   return trade ? (Object.hasOwn(crew.byTrade, trade) ? crew.byTrade[trade] : null) : crew.all;
+}
+
+// A directory category can span multiple recorded labels. A focused job still uses its exact trade.
+export function crewPerformanceForFilter(performance: CrewMapPerformance, crewId: string, filter: string) {
+  if (!filter) return crewPerformanceForTrade(performance, crewId, "");
+  if (!Object.hasOwn(performance, crewId)) return null;
+  const buckets = Object.entries(performance[crewId].byTrade)
+    .filter(([name]) => matchesTradeFilter([name], filter)).map(([, bucket]) => bucket);
+  if (!buckets.length) return null;
+  const result = emptyBucket();
+  for (const bucket of buckets) {
+    result.completedCount += bucket.completedCount;
+    result.datedCount += bucket.datedCount;
+    result.byRecordedDueDateCount += bucket.byRecordedDueDateCount;
+    result.receiptedPaidCostCount += bucket.receiptedPaidCostCount;
+    result.recentJobs.push(...bucket.recentJobs);
+  }
+  result.recentJobs.sort((a, b) => b.completedDate.localeCompare(a.completedDate) || a.id.localeCompare(b.id));
+  result.recentJobs = result.recentJobs.slice(0, RECENT_JOBS);
+  return result;
 }
 
 export type ReviewedRankingJob = {

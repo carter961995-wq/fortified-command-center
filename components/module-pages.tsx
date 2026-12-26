@@ -1,9 +1,10 @@
+import { ContractorPicker } from "./contractor-picker";
 import Link from "next/link";
 import ContractorDocuments from "./contractor-documents";
 import { notFound } from "next/navigation";
 import { addInvoiceAdjustmentAction, addInvoiceLineItemAction, addJobCostAction, addMaintenanceVisitAction, addPaymentAction, addQuoteLineItemAction, advanceWorkOrderStatusAction, createRecordAction, createWorkOrderFromVisitAction, updateRecordAction } from "../lib/actions";
 import { displayValue, formatDate, money, nextWorkOrderStatus, percent, type PlainRow } from "../lib/business";
-import { fetchInvoiceRelated, fetchMaintenanceVisits, fetchModulePage, fetchModuleRecord, fetchRelationOptions, fetchWorkOrderRelated, getSessionContext, moduleForSlug } from "../lib/data";
+import { fetchContractorDirectory, fetchInvoiceRelated, fetchMaintenanceVisits, fetchModulePage, fetchModuleRecord, fetchRelationOptions, fetchWorkOrderRelated, getSessionContext, moduleForSlug } from "../lib/data";
 import { RelationPicker } from "./relation-picker";
 import type { ModuleDefinition, ModuleField } from "../lib/schema";
 import { workOrderLifecycle } from "../lib/schema";
@@ -18,7 +19,7 @@ function fieldValue(record: PlainRow | null | undefined, field: ModuleField) {
   return value === null || value === undefined ? "" : String(value);
 }
 
-function FormField({ field, value, options }: { field: ModuleField; value?: unknown; options?: { value: string; label: string }[] }) {
+function FormField({ field, value, options }: { field: ModuleField; value?: unknown; options?: { value: string; label: string; trades?: string[] }[] }) {
   const inputName = field.name;
   const defaultValue = value === true || value === false ? undefined : String(value ?? "");
   if (field.type === "textarea" || field.type === "array") {
@@ -41,6 +42,9 @@ function FormField({ field, value, options }: { field: ModuleField; value?: unkn
     );
   }
   if (field.type === "relation" && field.relation) {
+    if (field.relation.table === "subcontractors") {
+      return <ContractorPicker name={inputName} label={field.label} options={options ?? []} defaultValue={defaultValue} required={field.required} />;
+    }
     return (
       <RelationPicker
         name={inputName}
@@ -86,16 +90,20 @@ async function RecordForm({ def, record, id }: { def: ModuleDefinition; record?:
   );
 }
 
-export async function ModuleListPage({ slug, page = 1, q = "", status = "" }: { slug: string; page?: number; q?: string; status?: string }) {
+export async function ModuleListPage({ slug, page = 1, q = "", status = "", trade = "" }: { slug: string; page?: number; q?: string; status?: string; trade?: string }) {
   const def = moduleForSlug(slug);
   if (!def) notFound();
-  const result = await fetchModulePage(def, { page, q, status });
+  const directory = slug === "subcontractors"
+    ? await fetchContractorDirectory({ page, q, status, trade })
+    : null;
+  const result = directory ?? await fetchModulePage(def, { page, q, status });
+  const selectedTrade = directory?.trade ?? "";
   const statusField = def.fields.find((field) => field.name === def.statusField && field.type === "select");
-  const empty = result.total === 0 && !q && !status;
+  const empty = result.total === 0 && !q && !status && !selectedTrade;
   return (
     <div className="grid min-w-0 gap-6">
       <PageHeader title={def.label} description={def.description} action={<ButtonLink href={`/${def.slug}/new`}>New {def.singular}</ButtonLink>} />
-      {slug === "subcontractors" && <div className="flex gap-4"><Link className="font-bold underline" href="/subcontractor-map">Subcontractor Map</Link><Link className="font-bold underline" href="/company-documents">Fortified company documents</Link></div>}
+      {slug === "subcontractors" && <div className="flex gap-4"><Link className="font-bold underline" href={selectedTrade ? `/subcontractor-map?trade=${encodeURIComponent(selectedTrade)}` : "/subcontractor-map"}>Subcontractor Map</Link><Link className="font-bold underline" href="/company-documents">Fortified company documents</Link></div>}
       <ErrorNotice message={result.error} />
       {empty ? <EmptyState title={`No ${def.label.toLowerCase()} yet`} description={`Create the first ${def.singular.toLowerCase()} to start tracking this part of the business.`} action={<ButtonLink href={`/${def.slug}/new`}>New {def.singular}</ButtonLink>} /> : (
         <DataTable
@@ -109,6 +117,8 @@ export async function ModuleListPage({ slug, page = 1, q = "", status = "" }: { 
           total={result.total}
           q={q}
           status={status}
+          trade={selectedTrade}
+          trades={directory?.trades}
           statuses={statusField?.options ?? []}
         />
       )}
@@ -201,9 +211,9 @@ async function WorkOrderRelated({ record }: { record: PlainRow }) {
       </div>
       <Card>
         <h2 className="mb-4 text-lg font-black">Add job cost</h2>
-        <form action={addJobCostAction.bind(null, String(record.id))} className="grid gap-3 md:grid-cols-4">
+        <form action={addJobCostAction.bind(null, String(record.id))} className="grid items-start gap-3 md:grid-cols-4">
           <select name="cost_type"><option>subcontractor</option><option>materials</option><option>equipment</option><option>travel</option><option>permit</option><option>other</option></select>
-          <select name="subcontractor_id"><option value="">No subcontractor</option>{(subOptions.subcontractor_id ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+          <ContractorPicker compact name="subcontractor_id" label="Cost subcontractor" options={subOptions.subcontractor_id ?? []} />
           <input name="description" placeholder="Description" required />
           <input name="amount" placeholder="Amount" step="0.01" type="number" required />
           <input name="receipt_url" placeholder="Receipt URL" />
