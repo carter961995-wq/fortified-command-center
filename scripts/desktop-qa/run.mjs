@@ -47,7 +47,7 @@ const pack = {
       },
     ],
     subcontractors: [
-      { id: ids.crew, company_name: "Acceptance crew", status: "active" },
+      { id: ids.crew, company_name: "Acceptance crew", status: "active", trades: ["gate", "welding"] },
     ],
     work_orders: [
       job,
@@ -174,7 +174,11 @@ try {
   const jobForm = page
     .locator("form")
     .filter({ has: page.getByRole("button", { name: "Save Work Order" }) });
+  const byTrade = jobForm.getByRole("combobox", { name: "Contractor trade", exact: true });
+  await byTrade.selectOption({ label: "Gates & operators" });
   await jobForm.locator("[name=subcontractor_id]").selectOption(ids.crew);
+  await byTrade.selectOption({ label: "Welding & fabrication" });
+  assert.equal(await jobForm.locator("[name=subcontractor_id]").inputValue(), ids.crew);
   await jobForm.locator("[name=scheduled_date]").fill(today);
   await jobForm.locator("[name=scope_summary]").fill("Inspect the test gate.");
   const [saved] = await Promise.all([
@@ -396,6 +400,13 @@ try {
     0,
   );
   await visit(page, "/subcontractors");
+  const directoryTrade = page.getByLabel("Filter contractors by trade");
+  await directoryTrade.selectOption({ label: "Gates & operators" });
+  await page.waitForURL(url => url.searchParams.get("trade") === "Gates & operators");
+  await page.getByRole("link", { name: "Acceptance crew", exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Acceptance profile company", exact: true }).count(), 0);
+  await directoryTrade.selectOption({ label: "All trades" });
+  await page.waitForURL(url => !url.searchParams.get("trade"));
   await page
     .getByRole("link", { name: "Acceptance profile company", exact: true })
     .click();

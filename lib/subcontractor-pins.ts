@@ -1,3 +1,4 @@
+import { recordedTrades } from "./contractor-trades";
 import { normalizeStateCode, resolveCoordinates } from "../src/lib/subcontractors/geo";
 import { hasRecordedMapCoordinates, recordedServiceRadius } from "./subcontractor-map-coverage";
 import type { PlainRow } from "./business";
@@ -89,7 +90,7 @@ export function toSubcontractorPins(rows: PlainRow[]): SubcontractorMapPin[] {
         state: coords.state,
         lat: coords.lat,
         lng: coords.lng,
-        trades: asStringList(row.trades),
+        trades: recordedTrades(row.trades ?? row.trade_types),
         serviceStates: asStringList(row.service_states).map(normalizeStateCode).filter(Boolean),
         serviceRadius: recordedServiceRadius(row.service_radius_miles),
         hasRecordedCoordinates,

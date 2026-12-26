@@ -34,7 +34,7 @@ function SyncMapSize() {
   useEffect(() => {
     const container = map.getContainer();
     const sync = () => {
-      map.invalidateSize({ animate: false });
+      if (container.isConnected && map.getPane("mapPane")) map.invalidateSize({ animate: false });
     };
 
     sync();
@@ -79,14 +79,14 @@ function FitPins({
       ...jobPins.map((pin) => [pin.lat, pin.lng] as [number, number]),
     ];
     if (points.length === 0) {
-      map.setView(DEFAULT_CENTER, 5);
+      map.setView(DEFAULT_CENTER, 5, { animate: false });
       return;
     }
     if (points.length === 1) {
-      map.setView(points[0], 8);
+      map.setView(points[0], 8, { animate: false });
       return;
     }
-    map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 8 });
+    map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 8, animate: false });
   }, [jobPins, map, selectedId, subPins, viewKey]);
 
   return null;

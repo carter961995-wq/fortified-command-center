@@ -41,7 +41,4 @@ export function coverageMatch(crew: CrewCoverage, job: JobCoverage): "listed-sta
   return miles <= crew.serviceRadius ? "same-state-radius" : null;
 }
 
-export function matchesTradeFilter(trades: readonly string[], filter: string): boolean {
-  const needle = filter.trim().toLowerCase();
-  return !needle || trades.some((trade) => trade.trim().toLowerCase() === needle);
-}
+export { matchesTradeFilter } from "./contractor-trades.ts";

@@ -1,3 +1,4 @@
+import { DirectoryTradeFilter } from "./contractor-picker";
 import Link from "next/link";
 import { displayValue, formatDate, money, percent, type PlainRow } from "../lib/business";
 import type { ListColumn } from "../lib/schema";
@@ -13,10 +14,11 @@ function formatCell(row: PlainRow, column: ListColumn) {
   return value;
 }
 
-function pageHref(slug: string, page: number, q: string, status: string) {
+function pageHref(slug: string, page: number, q: string, status: string, trade: string) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (status) params.set("status", status);
+  if (trade) params.set("trade", trade);
   if (page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `/${slug}?${query}` : `/${slug}`;
@@ -34,6 +36,8 @@ export function DataTable({
   q,
   status,
   statuses,
+  trade = "",
+  trades,
 }: {
   rows: PlainRow[];
   columns: ListColumn[];
@@ -45,6 +49,8 @@ export function DataTable({
   total: number;
   q: string;
   status: string;
+  trade?: string;
+  trades?: string[];
   statuses: readonly string[];
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -52,8 +58,9 @@ export function DataTable({
   const to = Math.min(total, (page - 1) * pageSize + rows.length);
   return (
     <div className="min-w-0 overflow-hidden rounded-2xl border border-[#1f304d] bg-[#111f38] shadow-sm">
-      <form method="get" action={`/${slug}`} className="flex flex-col gap-3 border-b border-[#1f304d] bg-[#0c172b] p-4 md:flex-row md:items-center">
+      <form method="get" action={`/${slug}`} className="flex flex-col gap-3 border-b border-[#1f304d] bg-[#0c172b] p-4 md:flex-row md:flex-wrap md:items-center">
         <input aria-label="Search records" name="q" className="min-w-0 max-w-md" placeholder="Search all records..." defaultValue={q} />
+        {trades && <DirectoryTradeFilter trade={trade} options={trades} />}
         {statuses.length > 0 ? (
           <select aria-label="Filter by status" name="status" className="min-w-0 max-w-xs" defaultValue={status}>
             <option value="">All statuses</option>
@@ -87,9 +94,9 @@ export function DataTable({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1f304d] bg-[#0c172b] px-4 py-3 text-xs font-semibold text-slate-500">
         <span>Showing {from}-{to} of {total} records. Sorted by newest. Primary: {primaryKey.replaceAll("_", " ")}.</span>
         <span className="flex gap-3">
-          {page > 1 ? <Link className="font-black text-orange-400" href={pageHref(slug, page - 1, q, status)}>Previous</Link> : null}
+          {page > 1 ? <Link className="font-black text-orange-400" href={pageHref(slug, page - 1, q, status, trade)}>Previous</Link> : null}
           <span>Page {Math.min(page, pages)} of {pages}</span>
-          {page < pages ? <Link className="font-black text-orange-400" href={pageHref(slug, page + 1, q, status)}>Next</Link> : null}
+          {page < pages ? <Link className="font-black text-orange-400" href={pageHref(slug, page + 1, q, status, trade)}>Next</Link> : null}
         </span>
       </div>
     </div>

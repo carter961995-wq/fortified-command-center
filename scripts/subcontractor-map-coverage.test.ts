@@ -40,3 +40,35 @@ test("only recorded positive radii and plausible numeric coordinate pairs are va
   assert.equal(hasRecordedMapCoordinates(0, 0), false);
   assert.equal(hasRecordedMapCoordinates(129, -92.4), false);
 });
+
+import { contractorDirectory, contractorTrades, tradeOptions, unspecifiedTrade } from "../lib/contractor-trades.ts";
+
+test("directory trade options normalize saved labels, include custom tags and preserve multiple trades", () => {
+  const rows = [{ trades: ["fence", "Fire_Watch"] }, { trades: " FIREWATCH | FENCING,roofing " }, {}];
+  assert.deepEqual(tradeOptions(rows), ["Fencing", "Fire watch", "Roofing", unspecifiedTrade]);
+  assert.deepEqual(contractorTrades(["gate", "Gate Operators", "welding"]), ["Gates & operators", "Welding & fabrication"]);
+  assert.equal(matchesTradeFilter("fence;fire watch", "Fire watch"), true);
+  assert.equal(matchesTradeFilter(["gate"], "Gates & operators"), true);
+  assert.equal(matchesTradeFilter(["security_grille"], "Security"), false);
+  assert.equal(matchesTradeFilter(["chain_link"], "Fencing"), true);
+  assert.equal(matchesTradeFilter([""], unspecifiedTrade), true);
+  assert.equal(matchesTradeFilter(null, "welding"), false);
+});
+
+test("filter the whole directory before pagination, combine search and status, retain options on empty results", () => {
+  const rows = Array.from({ length: 121 }, (_, i) => ({
+    id: i, name: "Vendor " + i, status: i === 120 ? "inactive" : "active",
+    trades: i < 60 ? ["welding"] : ["gate", "fence"],
+  }));
+  const filters = { trade: "Fencing", status: "active", q: "", page: 2 };
+  const page = contractorDirectory(rows, ["name"], filters, 50);
+  assert.equal(page.total, 60);
+  assert.equal(page.rows.length, 10);
+  assert.equal(page.rows[0].id, 110);
+  const empty = contractorDirectory(rows, ["name"], { ...filters, q: "VENDOR 120" }, 50);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.page, 1);
+  assert.ok(empty.trades.includes("Welding & fabrication"));
+  assert.equal(contractorDirectory(rows, ["name"], { ...filters, q: "VENDOR 120", status: "" }, 50).total, 1);
+  assert.equal(contractorDirectory(rows, ["name"], { ...filters, trade: "", status: "" }, 50).total, 121);
+});
