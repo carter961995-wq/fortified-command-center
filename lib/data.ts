@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { contractorDirectory, recordedTrades, tradeLabel } from "./contractor-trades";
+import { contractorDirectory, directoryProfile, tradeLabel } from "./contractor-trades";
 import { businessToday, calculateProfit, calendarDate, endOfBusinessWeek, startOfBusinessWeek, type PlainRow } from "./business";
 import { summarizeCrewMapPerformance, type CrewMapPerformance } from "./subcontractor-map-performance";
 import { moduleMap, modules, type ModuleDefinition } from "./schema";
@@ -107,13 +107,13 @@ export async function fetchContractorDirectory(filters: { page: number; q: strin
 
 // Read the complete narrow roster once per request, including crews beyond the first 50.
 const contractorOptions = cache(async () => {
-  const { data, error } = await fetchModuleRows({ ...moduleMap.subcontractors, select: "id,company_name,trades,status" });
+  const { data, error } = await fetchModuleRows({ ...moduleMap.subcontractors, select: "id,company_name,trades,status,notes" });
   if (error) throw new Error(error);
-  return data.map((row) => ({
-    value: String(row.id),
-    label: String(row.company_name ?? row.id) + (row.status && row.status !== "active" ? " · " + row.status : ""),
-    trades: recordedTrades(row.trades ?? row.trade_types)
-  })).sort((a, b) => a.label.localeCompare(b.label));
+  return data.map((row) => {
+    const { trades, hint } = directoryProfile(row);
+    const label = [row.company_name ?? row.id, row.status !== "active" && row.status, hint].filter(Boolean).join(" · ");
+    return { value: String(row.id), label, trades };
+  }).sort((a, b) => a.label.localeCompare(b.label));
 });
 
 export async function searchRelationOptions(

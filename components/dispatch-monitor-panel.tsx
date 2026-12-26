@@ -12,6 +12,8 @@ type Contractor = {
   state?: string;
   serviceStates: string[];
   trades: string[];
+  filterTrades?: string[];
+  tradeHint?: string;
   preferred: boolean;
   status: string;
 };
@@ -60,7 +62,7 @@ export function DispatchMonitorPanel() {
   const [cities, setCities] = useState("");
   const [trades, setTrades] = useState("");
   const [crewTrade, setCrewTrade] = useState("");
-  const filteredContractors = contractors.filter((contractor) => matchesTradeFilter(contractor.trades, crewTrade));
+  const filteredContractors = contractors.filter((contractor) => matchesTradeFilter(contractor.filterTrades ?? contractor.trades, crewTrade));
   const [subcontractorId, setSubcontractorId] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -270,10 +272,10 @@ export function DispatchMonitorPanel() {
             <select value={crewTrade} onChange={(event) => {
               const next = event.target.value;
               setCrewTrade(next);
-              if (!contractors.some((c) => c.id === subcontractorId && matchesTradeFilter(c.trades, next))) setSubcontractorId("");
+              if (!contractors.some((c) => c.id === subcontractorId && matchesTradeFilter(c.filterTrades ?? c.trades, next))) setSubcontractorId("");
             }}>
               <option value="">All trades</option>
-              {tradeOptions(contractors).map((trade) => <option key={trade}>{trade}</option>)}
+              {tradeOptions(contractors.map((c) => ({ trades: c.filterTrades ?? c.trades }))).map((trade) => <option key={trade}>{trade}</option>)}
             </select>
           </label>
           <select aria-label="Route contractor" required className="rounded-lg border border-[#2a4063] bg-[#0c172b] px-3 py-2 text-sm text-white" onChange={(event) => setSubcontractorId(event.target.value)} value={subcontractorId}>
@@ -281,6 +283,7 @@ export function DispatchMonitorPanel() {
             {filteredContractors.map((contractor) => (
                 <option key={contractor.id} value={contractor.id}>
                   {contractor.companyName}
+                  {contractor.tradeHint && ` · ${contractor.tradeHint}`}
                   {contractor.serviceStates.length ? ` · ${contractor.serviceStates.join(", ")}` : ""}
                   {contractor.status !== "active" ? ` · ${contractor.status}` : ""}
                 </option>

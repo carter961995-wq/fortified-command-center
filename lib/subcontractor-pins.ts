@@ -1,4 +1,4 @@
-import { recordedTrades } from "./contractor-trades";
+import { directoryProfile } from "./contractor-trades";
 import { normalizeStateCode, resolveCoordinates } from "../src/lib/subcontractors/geo";
 import { hasRecordedMapCoordinates, recordedServiceRadius } from "./subcontractor-map-coverage";
 import type { PlainRow } from "./business";
@@ -14,6 +14,7 @@ export type SubcontractorMapPin = {
   lat: number;
   lng: number;
   trades: string[];
+  tradeHint?: string;
   serviceStates: string[];
   serviceRadius: number | null;
   hasRecordedCoordinates: boolean;
@@ -70,6 +71,7 @@ function asStringList(value: unknown) {
 
 export function toSubcontractorPins(rows: PlainRow[]): SubcontractorMapPin[] {
   return rows.flatMap((row) => {
+    const { trades, hint } = directoryProfile(row);
     const hasRecordedCoordinates = hasRecordedMapCoordinates(row.service_latitude, row.service_longitude);
     const coords = resolveCoordinates({
       city: asString(row.city),
@@ -90,7 +92,8 @@ export function toSubcontractorPins(rows: PlainRow[]): SubcontractorMapPin[] {
         state: coords.state,
         lat: coords.lat,
         lng: coords.lng,
-        trades: recordedTrades(row.trades ?? row.trade_types),
+        trades,
+        tradeHint: hint,
         serviceStates: asStringList(row.service_states).map(normalizeStateCode).filter(Boolean),
         serviceRadius: recordedServiceRadius(row.service_radius_miles),
         hasRecordedCoordinates,

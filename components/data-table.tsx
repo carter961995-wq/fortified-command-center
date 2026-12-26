@@ -6,6 +6,7 @@ import { Badge } from "./ui";
 
 function formatCell(row: PlainRow, column: ListColumn) {
   const value = displayValue(row, column.key);
+  if (column.key === "trades" && row.tradeHint) return <>{value || "Unspecified"}<span className="block text-xs text-amber-300">{String(row.tradeHint)}</span></>;
   if (column.type === "money") return money(value === "-" ? 0 : value);
   if (column.type === "date") return formatDate(value);
   if (column.type === "percent") return percent(value);

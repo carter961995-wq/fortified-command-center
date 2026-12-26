@@ -41,7 +41,7 @@ test("only recorded positive radii and plausible numeric coordinate pairs are va
   assert.equal(hasRecordedMapCoordinates(129, -92.4), false);
 });
 
-import { contractorDirectory, contractorTrades, tradeOptions, unspecifiedTrade } from "../lib/contractor-trades.ts";
+import { contractorDirectory, contractorTrades, directoryProfile, tradeOptions, unspecifiedTrade } from "../lib/contractor-trades.ts";
 
 test("directory trade options normalize saved labels, include custom tags and preserve multiple trades", () => {
   const rows = [{ trades: ["fence", "Fire_Watch"] }, { trades: " FIREWATCH | FENCING,roofing " }, {}];
@@ -71,4 +71,14 @@ test("filter the whole directory before pagination, combine search and status, r
   assert.ok(empty.trades.includes("Welding & fabrication"));
   assert.equal(contractorDirectory(rows, ["name"], { ...filters, q: "VENDOR 120", status: "" }, 50).total, 1);
   assert.equal(contractorDirectory(rows, ["name"], { ...filters, trade: "", status: "" }, 50).total, 121);
+});
+
+test("legacy scopes are display-only, preserve holds, and do not infer a trade from unrelated notes", () => {
+  const crew = { notes: "Past job · Fence and gate repair · Service on hold · Ask about welding" };
+  assert.deepEqual(directoryProfile(crew), { trades: ["Fencing", "Gates & operators"], hint: "Service on hold" });
+  assert.equal("trades" in crew, false);
+  assert.deepEqual(directoryProfile({ ...crew, trades: ["glass"] }).trades, ["glass"]);
+  assert.deepEqual(directoryProfile({ notes: "Ask if the new supplier handles fence work" }).trades, []);
+  assert.deepEqual(directoryProfile({ notes: "Office · Fence washing · Unranked · Follow up" }).trades, ["Cleaning & grounds"]);
+  assert.deepEqual(directoryProfile({ notes: "Office · Gate repair; mobile welding asked, not confirmed · Lead contacted · Pending" }).trades, ["Gates & operators"]);
 });

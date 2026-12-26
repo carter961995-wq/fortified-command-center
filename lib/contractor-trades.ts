@@ -35,6 +35,44 @@ export function recordedTrades(raw: unknown): string[] {
     .map((value) => value.trim()).filter(Boolean);
 }
 
+// Older directory exports store "territory · scope · status · follow-up" in notes.
+// Parse only the scope before a known status. Never use the name, past job text,
+// or follow-up instructions, and never write these search hints to routing data.
+const scopeRules: [string, RegExp][] = [
+  ["Fencing", /\bfenc(?:e|es|ing)\b(?!\s+(?:washing|cleaning))|\bchain[ -]?link\b/i],
+  ["Gates & operators", /\bgates?\b|\bgate[ -]?operators?\b|\baccess control\b/i],
+  ["Welding & fabrication", /\b(?:weld(?:ing|ers?)?|fabricat(?:ion|ors?))\b/i],
+  ["Commercial doors", /\bdoors?\b|\broll[ -]?up grilles?\b/i],
+  ["Glass & windows", /\b(?:glass|glazing|windows?)\b/i],
+  ["Fire watch", /\bfire[ -]?watch\b/i],
+  ["Security", /\bsecurity\b(?!\s+grille)|\bguard services?\b/i],
+  ["General repairs", /\bgeneral (?:repairs?|maintenance|services?)\b|\bmiscellaneous work orders?\b|\bhandyman\b/i],
+  ["Cleaning & grounds", /\b(?:washing|cleaning|lawn care|landscaping|grounds)\b/i],
+  ["Permitting", /\bpermit(?:s|ting)?\b/i],
+  ["HVAC", /\bhvacr?\b|\bheating and cooling\b/i],
+  ["Electrical", /\belectric(?:al|ians?)?\b/i],
+];
+
+const statusPrefix = /^(?:restored by owner|owner-listed contractor|dispatch paused|contacted, pending|declined|job-specific requests|active dispatches|lead contacted|service on hold|onboarding in progress|service suspended|do not dispatch|historical, unconfirmed|existing relationship|historical subcontractor|past vendor|owner-selected|unranked|inactive email|prospective)\b/i;
+
+export function directoryProfile(row: Record<string, unknown>) {
+  const saved = recordedTrades(row.trades ?? row.trade_types);
+  const explicit = { trades: saved, hint: "" };
+  if (saved.length || typeof row.notes !== "string") return explicit;
+  const parts = row.notes.split("\n", 1)[0].split(/\s+·\s+/);
+  const boundary = parts.findIndex((text, i) => i >= 2 && statusPrefix.test(text));
+  if (boundary < 2) return explicit;
+  // Coverage qualifiers can have their own field before the scope.
+  let start = boundary - 1;
+  if (/^emergency fence repairs?$/i.test(parts[start]) && start > 1) start--;
+  const scope = parts.slice(start, boundary).join(" ").replace(/;\s*mobile welding asked, not confirmed\b/i, "");
+  const trades = scopeRules.filter(([, rule]) => rule.test(scope)).map(([label]) => label);
+  const status = parts[boundary].match(statusPrefix)?.[0] ?? "";
+  const hint = /^(?:do not dispatch|service suspended|service on hold|dispatch paused|declined|inactive email)/i.test(status)
+    ? status : "Verify scope";
+  return { trades, hint };
+}
+
 export function contractorTrades(raw: unknown) {
   const trades = new Set(recordedTrades(raw).map(tradeLabel).filter(Boolean));
   if (trades.has("Chain link")) trades.add("Fencing");
@@ -56,7 +94,11 @@ export function contractorDirectory<T extends Record<string, unknown>>(
 ) {
   const { trade, status, q } = filters;
   const term = q.trim().toLowerCase();
-  const matches = records.filter((row) =>
+  const rows = records.map((row) => {
+    const { trades, hint } = directoryProfile(row);
+    return { ...row, trades, tradeHint: hint };
+  });
+  const matches = rows.filter((row) =>
     (!status || row.status === status) &&
     matchesTradeFilter(row.trades, trade) &&
     (!term || fields.some((key) => String(row[key] ?? "").toLowerCase().includes(term)))
@@ -64,6 +106,6 @@ export function contractorDirectory<T extends Record<string, unknown>>(
   const page = Math.max(1, Math.min(Math.trunc(filters.page), Math.ceil(matches.length / pageSize)));
   return {
     rows: matches.slice((page - 1) * pageSize, page * pageSize),
-    total: matches.length, page, pageSize, trades: tradeOptions(records, trade)
+    total: matches.length, page, pageSize, trades: tradeOptions(rows, trade)
   };
 }

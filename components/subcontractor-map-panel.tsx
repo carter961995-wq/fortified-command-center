@@ -188,7 +188,7 @@ export function SubcontractorMapPanel({
                   <p className="text-xs font-semibold text-slate-400">
                     {pin.city}, {pin.state}{pin.serviceRadius !== null ? ` · ${pin.serviceRadius} mi listed radius` : ""}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">{pin.trades.join(", ") || "Trades unverified"} · {pin.status}</p>
+                  <p className="mt-1 text-xs text-slate-400">{pin.trades.join(", ") || "Trades unverified"} · {pin.status}{pin.tradeHint && ` · ${pin.tradeHint}`}</p>
                   {historyAvailable ? <p className="mt-1 text-xs text-slate-400">{evidenceFor(performance, pin.id, evidenceTrade)?.completedCount ?? 0} documented completions · Unranked</p> : null}
                   {focusJob ? <p className="mt-1 text-xs text-violet-200">{coverage.get(pin.id) === "listed-state" ? "Listed service state" : "Within listed same-state radius"}</p> : null}
                 </div>
