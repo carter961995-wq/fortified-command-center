@@ -172,6 +172,8 @@ export const modules: ModuleDefinition[] = [
       { name: "state", label: "State", type: "text" },
       { name: "zip", label: "ZIP", type: "text" },
       { name: "service_states", label: "Service states", type: "array", help: "Comma-separated state abbreviations." },
+      { name: "service_latitude", label: "Coverage center latitude", type: "number" },
+      { name: "service_longitude", label: "Coverage center longitude", type: "number" },
       { name: "service_radius_miles", label: "Service radius miles", type: "number" },
       { name: "trades", label: "Trades", type: "array", help: "Fence, gate, welding, security grille, bollards, facilities." },
       { name: "insurance_expiration", label: "Insurance expiration", type: "date" },

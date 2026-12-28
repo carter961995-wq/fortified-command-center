@@ -9,7 +9,7 @@ import { approveWorkOrderDispatch, assignWorkOrderSubcontractor } from "../lib/a
 import { formatDate, money } from "../lib/business";
 import { crewPerformanceForFilter, crewPerformanceForTrade, type CrewMapPerformance } from "../lib/subcontractor-map-performance";
 import { tradeOptions, tradeLabel } from "../lib/contractor-trades";
-import { coverageMatch, isActiveMapCrew, matchesTradeFilter } from "../lib/subcontractor-map-coverage";
+import { coveragePreview, coverageMatch, isActiveMapCrew, matchesTradeFilter } from "../lib/subcontractor-map-coverage";
 import type { SubcontractorMapPin, WorkOrderMapPin } from "../lib/subcontractor-pins";
 
 const LeafletMap = dynamic(() => import("./subcontractor-map-leaflet"), {
@@ -24,6 +24,7 @@ const LeafletMap = dynamic(() => import("./subcontractor-map-leaflet"), {
 
 export function SubcontractorMapPanel({
   subcontractors,
+  unplaced,
   initialTrade = "",
   workOrders,
   performance,
@@ -31,6 +32,7 @@ export function SubcontractorMapPanel({
   historyAvailable,
 }: {
   initialTrade?: string;
+  unplaced: Pick<SubcontractorMapPin, "id" | "companyName" | "trades" | "status">[];
   subcontractors: SubcontractorMapPin[];
   workOrders: WorkOrderMapPin[];
   performance: CrewMapPerformance;
@@ -54,8 +56,11 @@ export function SubcontractorMapPanel({
   );
   const focusJob = openJobs.find((job) => job.id === focusJobId);
   const visibleJobs = useMemo(() => focusJob ? [focusJob] : openJobs, [focusJob, openJobs]);
-  const trades = useMemo(() => tradeOptions(subcontractors, tradeFilter), [subcontractors, tradeFilter]);
-  const statuses = useMemo(() => [...new Set(subcontractors.map((pin) => pin.status))].sort(), [subcontractors]);
+  const directory = useMemo(() => [...subcontractors, ...unplaced], [subcontractors, unplaced]);
+  const trades = useMemo(() => tradeOptions(directory, tradeFilter), [directory, tradeFilter]);
+  const unlocated = unplaced.filter(row => !focusJob && matchesTradeFilter(row.trades, tradeFilter)
+    && (!statusFilter || row.status === statusFilter) && row.companyName.toLowerCase().includes(query.trim().toLowerCase()));
+  const statuses = useMemo(() => [...new Set(directory.map((pin) => pin.status))].sort(), [directory]);
   const coverage = useMemo(() => new Map(subcontractors.map((pin) => [
     pin.id,
     focusJob ? coverageMatch({ ...pin, state: pin.recordedState }, { ...focusJob, state: focusJob.recordedState }) : null,
@@ -87,7 +92,7 @@ export function SubcontractorMapPanel({
     setDispatchMessage(null);
   }
 
-  function chooseCrew(id: string) {
+  function chooseCrew(id?: string) {
     if (id === selectedId) return;
     setSelectedId(id);
     setReviewJobId(null);
@@ -164,8 +169,17 @@ export function SubcontractorMapPanel({
             </div>
           ) : null}
           <p aria-live="polite" className="mt-3 text-xs font-bold text-slate-400">
-            {visibleSubs.length} of {subcontractors.length} crews · {visibleJobs.length} open jobs shown
+            {visibleSubs.length} contractor pins · {visibleJobs.length} open jobs
           </p>
+          {unlocated.length > 0 && (
+            <details className="mt-2 text-xs text-slate-300">
+              <summary className="cursor-pointer font-bold text-orange-300">{unlocated.length} {unlocated.length === 1 ? "needs" : "need"} a location</summary>
+              <p className="my-2">Add a city and state or coverage coordinates to place a pin.</p>
+              <ul className="max-h-40 space-y-2 overflow-y-auto">
+                {unlocated.map(row => <li key={row.id}><Link className="underline" href={`/subcontractors/${row.id}`}>{row.companyName}</Link></li>)}
+              </ul>
+            </details>
+          )}
         </div>
         <div className="max-h-[560px] overflow-y-auto">
           {visibleSubs.map((pin) => (
@@ -186,7 +200,7 @@ export function SubcontractorMapPanel({
                 <div>
                   <p className="font-black text-white">{pin.companyName}</p>
                   <p className="text-xs font-semibold text-slate-400">
-                    {pin.city}, {pin.state}{pin.serviceRadius !== null ? ` · ${pin.serviceRadius} mi listed radius` : ""}
+                    {pin.locationLabel}{pin.serviceRadius !== null ? ` · ${pin.serviceRadius} mi listed radius` : ""}
                   </p>
                   <p className="mt-1 text-xs text-slate-400">{pin.trades.join(", ") || "Trades unverified"} · {pin.status}{pin.tradeHint && ` · ${pin.tradeHint}`}</p>
                   {historyAvailable ? <p className="mt-1 text-xs text-slate-400">{evidenceFor(performance, pin.id, evidenceTrade)?.completedCount ?? 0} documented completions · Unranked</p> : null}
@@ -201,17 +215,17 @@ export function SubcontractorMapPanel({
         </div>
       </aside>
 
-      <section className="overflow-hidden rounded-xl border border-[#1f304d] bg-[#d7e3ea]">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-[#1f304d] bg-[#d7e3ea]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f304d] bg-[#111f38] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-300">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-emerald-200">
-              <span className="size-2 rounded-full bg-emerald-400" /> Crews
+              <MapPin className="size-3.5" /> Contractors
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-1 text-orange-200">
               <span className="size-2 rounded-full bg-orange-400" /> Open jobs
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-1 text-sky-200">
-              <Radar className="size-3" /> Coverage rings
+              <Radar className="size-3" /> Hover or tap a pin for coverage
             </span>
           </div>
           <button
@@ -230,6 +244,7 @@ export function SubcontractorMapPanel({
             selectedId={selected?.id}
             selectedJobId={focusJobId}
             satellite={satellite}
+            onClear={() => { if (!dispatchingId) chooseCrew(); }}
             onSelectSubcontractor={(pin) => { if (!dispatchingId) chooseCrew(pin.id); }}
             onSelectWorkOrder={(pin) => { if (!dispatchingId && pin.id !== focusJobId) chooseJob(pin.id); }}
           />
@@ -242,7 +257,7 @@ export function SubcontractorMapPanel({
                 <h3 className="mt-1 text-lg font-black text-white">{selected.companyName}</h3>
                 <p className="mt-1 flex items-center gap-1 text-sm text-slate-300">
                   <MapPin className="size-3.5" />
-                  {selected.city}, {selected.state}{selected.serviceRadius !== null ? ` · ${selected.serviceRadius} mi listed radius` : ""}
+                  {selected.locationLabel} · {coveragePreview(selected).description}
                 </p>
                 <div className="mt-3 rounded-lg border border-slate-700 p-3 text-sm text-slate-200">
                   <p className="text-xs font-bold uppercase text-slate-400">Company contact on file</p>

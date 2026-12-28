@@ -1,21 +1,19 @@
+import { contractorLocation, historicalTerritory, usState, type ContractorLocation } from "./contractor-geography";
 import { directoryProfile } from "./contractor-trades";
 import { normalizeStateCode, resolveCoordinates } from "../src/lib/subcontractors/geo";
 import { hasRecordedMapCoordinates, recordedServiceRadius } from "./subcontractor-map-coverage";
 import type { PlainRow } from "./business";
 
-export type SubcontractorMapPin = {
+export type SubcontractorMapPin = ContractorLocation & {
   id: string;
   companyName: string;
   contactName: string;
   phone: string;
   email: string;
-  city: string;
-  state: string;
-  lat: number;
-  lng: number;
   trades: string[];
   tradeHint?: string;
   serviceStates: string[];
+  historicalState: string;
   serviceRadius: number | null;
   hasRecordedCoordinates: boolean;
   recordedState: string;
@@ -73,12 +71,12 @@ export function toSubcontractorPins(rows: PlainRow[]): SubcontractorMapPin[] {
   return rows.flatMap((row) => {
     const { trades, hint } = directoryProfile(row);
     const hasRecordedCoordinates = hasRecordedMapCoordinates(row.service_latitude, row.service_longitude);
-    const coords = resolveCoordinates({
-      city: asString(row.city),
-      state: asString(row.state) || asStringList(row.service_states)[0],
-      lat: hasRecordedCoordinates ? row.service_latitude as number : undefined,
-      lng: hasRecordedCoordinates ? row.service_longitude as number : undefined,
-    });
+    const serviceStates = [...new Set(asStringList(row.service_states).map(usState).filter(Boolean))];
+    const historicalState = historicalTerritory(asString(row.notes));
+    const coords = contractorLocation(
+      asString(row.city).trim(), asString(row.state).trim(), serviceStates.length || !historicalState ? serviceStates : [historicalState], asString(row.notes),
+      hasRecordedCoordinates ? { lat: Number(row.service_latitude), lng: Number(row.service_longitude) } : null
+    );
     if (!coords) return [];
 
     return [
@@ -88,13 +86,11 @@ export function toSubcontractorPins(rows: PlainRow[]): SubcontractorMapPin[] {
         contactName: asString(row.owner_name, "Primary contact TBD"),
         phone: asString(row.phone),
         email: asString(row.email),
-        city: coords.city,
-        state: coords.state,
-        lat: coords.lat,
-        lng: coords.lng,
+        ...coords,
         trades,
         tradeHint: hint,
-        serviceStates: asStringList(row.service_states).map(normalizeStateCode).filter(Boolean),
+        serviceStates,
+        historicalState,
         serviceRadius: recordedServiceRadius(row.service_radius_miles),
         hasRecordedCoordinates,
         recordedState: normalizeStateCode(asString(row.state)),

@@ -65,11 +65,13 @@ function FormField({ field, value, options }: { field: ModuleField; value?: unkn
       </label>
     );
   }
+  const coordinateLimit = field.name === "service_latitude" ? 90 : field.name === "service_longitude" ? 180 : undefined;
   const type = field.type === "money" || field.type === "number" ? "number" : field.type;
   return (
     <label>
       {field.label}
-      <input name={inputName} type={type} step={field.type === "money" || field.type === "number" ? "0.01" : undefined} defaultValue={defaultValue} placeholder={field.placeholder} required={field.required} />
+      <input name={inputName} type={type} min={coordinateLimit && -coordinateLimit} max={coordinateLimit}
+        step={coordinateLimit ? "0.000001" : type === "number" ? "0.01" : undefined} defaultValue={defaultValue} placeholder={field.placeholder} required={field.required} />
     </label>
   );
 }
