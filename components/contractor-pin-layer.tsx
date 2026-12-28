@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Circle, Marker, Polygon, Polyline, useMap, useMapEvents } from "react-leaflet";
+import { Circle, CircleMarker, Marker, Polygon, Polyline, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import { statePolygons } from "../lib/contractor-geography";
 import { coveragePreview, spreadPinTargets } from "../lib/subcontractor-map-coverage";
@@ -74,7 +74,7 @@ function CoverageBubble({ target }: { target: Target }) {
   const coverage = coveragePreview(pin);
   const center = L.latLng(pin.lat, pin.lng);
   const states = pin.serviceStates.length || !pin.historicalState ? pin.serviceStates : [pin.historicalState];
-  const path = { color: "#0369a1", weight: 2, fillColor: "#0ea5e9", fillOpacity: 0.21, className: "crew-coverage" };
+  const path = { color: "#0369a1", weight: 2, fillColor: "#0ea5e9", fillOpacity: 0.21 };
   // Clamp the card to the visible map. It never intercepts the pointer, so the
   // active marker stays stable while the user moves across its coverage.
   const anchor = map.latLngToContainerPoint(position);
@@ -86,11 +86,15 @@ function CoverageBubble({ target }: { target: Target }) {
   return (
     <>
       {coverage.radius !== null
-        ? <Circle center={center} radius={milesToMeters(coverage.radius)} interactive={false}
+        ? <Circle className="crew-coverage" center={center} radius={milesToMeters(coverage.radius)} interactive={false}
             pathOptions={{ ...path, dashArray: pin.locationKind === "city" ? "5 4" : undefined }} />
         : states.map(state => statePolygons[state] &&
-          <Polygon key={state} positions={statePolygons[state]} interactive={false}
+          <Polygon className="crew-coverage" key={state} positions={statePolygons[state]} interactive={false}
             pathOptions={{ ...path, dashArray: "5 4", fillOpacity: 0.12 }} />)}
+      {coverage.radius === null && !states.length && (
+        <CircleMarker className="crew-location-halo" center={center} radius={26} interactive={false}
+          pathOptions={{ color: "#475569", weight: 1.5, dashArray: "4 4", fillOpacity: 0.1 }} />
+      )}
       {inView && createPortal(
         <div className="crew-coverage-card" role="tooltip" style={{ left, width, ...vertical }}>
           <strong className="block text-sm">{pin.companyName}</strong>
@@ -114,9 +118,11 @@ export function ContractorPinLayer({ pins, jobs, selectedId, onSelect, onClear }
   const [hoverId, setHoverId] = useState<string>();
   const instance = useMap();
   const [zoom, setZoom] = useState(instance.getZoom());
+  const [viewport, setViewport] = useState(() => instance.getSize());
   const [, refresh] = useState(0);
   const clear = () => { setHoverId(undefined); onClear(); };
   const map = useMapEvents({
+    resize: event => setViewport(event.newSize),
     zoomend: event => setZoom(event.target.getZoom()),
     move: () => refresh(value => value + 1),
     click: clear,
@@ -126,13 +132,13 @@ export function ContractorPinLayer({ pins, jobs, selectedId, onSelect, onClear }
   const targets = useMemo(() => {
     const project = (pin: Pin | WorkOrderMapPin) => map.project([pin.lat, pin.lng], zoom).round();
     const anchors = pins.map(project);
-    const points = spreadPinTargets(anchors, jobs.map(project));
+    const points = spreadPinTargets(anchors, jobs.map(project), viewport);
     return pins.map((pin, i) => {
       const point = points[i];
       const moved = !anchors[i].equals(L.point(point.x, point.y));
       return { pin, moved, position: moved ? map.unproject([point.x, point.y], zoom) : L.latLng(pin.lat, pin.lng) };
     });
-  }, [map, zoom, pins, jobs]);
+  }, [map, zoom, pins, jobs, viewport]);
 
   const active = targets.find(({ pin }) => pin.id === hoverId) ?? targets.find(({ pin }) => pin.id === selectedId);
   return (

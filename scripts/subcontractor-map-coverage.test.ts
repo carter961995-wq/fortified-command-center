@@ -116,3 +116,12 @@ test("multiline import service labels remain filterable without treating an inqu
     { trades: ["Fire watch"], hint: "Verify scope" });
   assert.deepEqual(directoryProfile({ notes: "Inquiry\nCity, ST\nAsk about fire watch" }).trades, []);
 });
+
+test("a dense group of pins stays within a narrow initial view when there is room", () => {
+  const center = { x: 139, y: 280 };
+  const points = Array(65).fill(center);
+  const layout = spreadPinTargets(points, [], { x: 278, y: 560 });
+  assert.equal(new Set(layout.map(point => JSON.stringify(point))).size, points.length);
+  assert.ok(layout.every(p => p.x >= 18 && p.x <= 260 && p.y >= 34 && p.y <= 534));
+  assert.equal(spreadPinTargets(points, [], { x: 90, y: 90 }).length, points.length);
+});

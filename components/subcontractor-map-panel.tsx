@@ -173,7 +173,7 @@ export function SubcontractorMapPanel({
           </p>
           {unlocated.length > 0 && (
             <details className="mt-2 text-xs text-slate-300">
-              <summary className="cursor-pointer font-bold text-orange-300">{unlocated.length} need a location</summary>
+              <summary className="cursor-pointer font-bold text-orange-300">{unlocated.length} {unlocated.length === 1 ? "needs" : "need"} a location</summary>
               <p className="my-2">Add a city and state or coverage coordinates to place a pin.</p>
               <ul className="max-h-40 space-y-2 overflow-y-auto">
                 {unlocated.map(row => <li key={row.id}><Link className="underline" href={`/subcontractors/${row.id}`}>{row.companyName}</Link></li>)}

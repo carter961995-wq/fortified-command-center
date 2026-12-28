@@ -67,7 +67,21 @@ type Point = { x: number; y: number };
 
 // Offset only the visual targets in screen pixels. Keep the real anchors for
 // coverage, leader lines and distances, even when many crews share one address.
-export function spreadPinTargets(points: Point[], jobs: Point[], spacing = 32) {
+export function spreadPinTargets(points: Point[], jobs: Point[], viewport?: Point) {
+  const spacing = 32;
+  // Center the bounds on the same projected extent as fitBounds. Do not
+  // recalculate relative to the visible screen on pan or pins would drift.
+  const all = points.concat(jobs);
+  const xs = all.map(p => p.x);
+  const ys = all.map(p => p.y);
+  const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const halfW = (viewport?.x ?? 0) / 2;
+  const halfH = (viewport?.y ?? 0) / 2;
+  const fits = viewport && all.every(p => Math.abs(p.x - midX) < halfW - 18 && Math.abs(p.y - midY) < halfH - 34);
+  const offscreen = (x: number, y: number) =>
+    Math.abs(x - midX) > halfW - 18 || y < midY - halfH + 34 || y > midY + halfH - 26 ||
+    (x < midX - halfW + 61 && y < midY - halfH + 112);
   const occupied: Point[] = [];
   const offsets: Point[] = [{ x: 0, y: 0 }];
   function addRing(ring: number) {
@@ -80,16 +94,20 @@ export function spreadPinTargets(points: Point[], jobs: Point[], spacing = 32) {
   }
   let rings = 0;
   return points.map((point) => {
+    let constrained = fits;
     for (;;) {
       for (const delta of offsets) {
         const x = point.x + delta.x;
         const y = point.y + delta.y;
+        if (constrained && offscreen(x, y)) continue;
         if (occupied.some((p) => Math.abs(p.x - x) < spacing && Math.abs(p.y - y) < spacing)) continue;
         if (jobs.some((p) => Math.abs(p.x - x) < 24 && p.y > y - 40 && p.y < y + 10)) continue;
         occupied.push({ x, y });
         return { x, y };
       }
-      addRing(++rings);
+      // On an overcrowded screen preserve every target, reachable by panning.
+      if (constrained && rings >= 8) constrained = false;
+      else addRing(++rings);
     }
   });
 }
