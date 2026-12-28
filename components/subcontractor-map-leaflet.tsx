@@ -1,9 +1,11 @@
 "use client";
 
-import { Fragment, useEffect } from "react";
-import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMap } from "react-leaflet";
+import { useEffect } from "react";
+import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import { milesToMeters } from "../src/lib/subcontractors/geo";
+import { coveragePreview } from "../lib/subcontractor-map-coverage";
+import { ContractorPinLayer } from "./contractor-pin-layer";
 import type { SubcontractorMapPin, WorkOrderMapPin } from "../lib/subcontractor-pins";
 
 const STREET_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
@@ -13,13 +15,6 @@ const LABEL_TILES =
 
 const DEFAULT_CENTER: [number, number] = [32.6, -90.2];
 const MAP_SIZE = { width: "100%", height: "560px" } as const;
-
-function statusColor(status: string) {
-  const value = status.toLowerCase();
-  if (value === "blocked") return "#ef4444";
-  if (value === "probation" || value === "inactive") return "#f59e0b";
-  return value === "active" ? "#10b981" : "#64748b";
-}
 
 function pinViewKey(subPins: SubcontractorMapPin[], jobPins: WorkOrderMapPin[]) {
   return [
@@ -70,7 +65,14 @@ function FitPins({
   useEffect(() => {
     const selected = subPins.find((pin) => pin.id === selectedId);
     if (selected) {
-      map.flyTo([selected.lat, selected.lng], Math.max(map.getZoom(), 8), { duration: 0.6 });
+      const radius = coveragePreview(selected).radius;
+      const center = L.latLng(selected.lat, selected.lng);
+      if (radius !== null) {
+        map.fitBounds(center.toBounds(2 * milesToMeters(radius)), { padding: [48, 60], maxZoom: 14, animate: false });
+      } else {
+        const regional = selected.locationKind === "state" || selected.locationKind === "service" || selected.serviceStates.length > 0;
+        map.setView(center, regional ? 6 : Math.max(map.getZoom(), 8), { animate: false });
+      }
       return;
     }
 
@@ -86,7 +88,7 @@ function FitPins({
       map.setView(points[0], 8, { animate: false });
       return;
     }
-    map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 8, animate: false });
+    map.fitBounds(L.latLngBounds(points), { padding: [Math.min(84, map.getSize().x / 5), 96], maxZoom: 8, animate: false });
   }, [jobPins, map, selectedId, subPins, viewKey]);
 
   return null;
@@ -98,6 +100,7 @@ export default function SubcontractorMapLeaflet({
   selectedId,
   selectedJobId,
   satellite,
+  onClear,
   onSelectSubcontractor,
   onSelectWorkOrder,
 }: {
@@ -106,6 +109,7 @@ export default function SubcontractorMapLeaflet({
   selectedId?: string;
   selectedJobId?: string;
   satellite: boolean;
+  onClear: () => void;
   onSelectSubcontractor: (pin: SubcontractorMapPin) => void;
   onSelectWorkOrder: (pin: WorkOrderMapPin) => void;
 }) {
@@ -114,7 +118,7 @@ export default function SubcontractorMapLeaflet({
       key={satellite ? "satellite" : "street"}
       center={DEFAULT_CENTER}
       zoom={6}
-      minZoom={4}
+      minZoom={2}
       maxZoom={22}
       scrollWheelZoom
       className="subcontractor-leaflet-map h-[560px] w-full"
@@ -135,54 +139,10 @@ export default function SubcontractorMapLeaflet({
       />
       {satellite ? <TileLayer url={LABEL_TILES} pane="overlayPane" /> : null}
       <SyncMapSize />
-      <FitPins subPins={subcontractors} jobPins={workOrders} selectedId={selectedId} />
 
-      {subcontractors.map((pin) => {
-        const selected = pin.id === selectedId;
-        const color = selected ? "#38bdf8" : statusColor(pin.status);
-        return (
-          <Fragment key={pin.id}>
-            {pin.hasRecordedCoordinates && pin.serviceRadius !== null ? <Circle
-              center={[pin.lat, pin.lng]}
-              radius={milesToMeters(pin.serviceRadius)}
-              pathOptions={{
-                color,
-                fillColor: color,
-                fillOpacity: selected ? 0.16 : 0.08,
-                weight: selected ? 2 : 1,
-              }}
-            /> : null}
-            <CircleMarker
-              center={[pin.lat, pin.lng]}
-              radius={selected ? 11 : 8}
-              eventHandlers={{ click: () => onSelectSubcontractor(pin) }}
-              pathOptions={{
-                color: "#ffffff",
-                fillColor: color,
-                fillOpacity: 1,
-                weight: 2,
-              }}
-            >
-              <Popup>
-                <div className="min-w-52 space-y-1 text-slate-900">
-                  <p className="text-sm font-black">{pin.companyName}</p>
-                  <p className="text-xs">
-                    {pin.city}, {pin.state}{pin.serviceRadius !== null ? ` · ${pin.serviceRadius} mi listed radius` : ""}
-                  </p>
-                  <p className="text-xs">{pin.trades.join(", ") || "Trade TBD"}</p>
-                  <button
-                    type="button"
-                    className="mt-2 w-full rounded bg-slate-950 px-2 py-1 text-xs font-bold text-white"
-                    onClick={() => onSelectSubcontractor(pin)}
-                  >
-                    Open crew card
-                  </button>
-                </div>
-              </Popup>
-            </CircleMarker>
-          </Fragment>
-        );
-      })}
+      <ContractorPinLayer pins={subcontractors} jobs={workOrders} selectedId={selectedId}
+        onSelect={onSelectSubcontractor} onClear={onClear} />
+      <FitPins subPins={subcontractors} jobPins={workOrders} selectedId={selectedId} />
 
       {workOrders.map((pin) => (
         <CircleMarker

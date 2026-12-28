@@ -42,3 +42,54 @@ export function coverageMatch(crew: CrewCoverage, job: JobCoverage): "listed-sta
 }
 
 export { matchesTradeFilter } from "./contractor-trades.ts";
+
+// Map previews never supply coordinates or radius values to dispatch matching.
+type PreviewPin = {
+  historicalState?: string;
+  locationKind: "exact" | "city" | "state" | "service" | "market";
+  serviceRadius: number | null;
+  serviceStates: readonly string[];
+};
+
+export function coveragePreview(pin: PreviewPin) {
+  const radius = recordedServiceRadius(pin.serviceRadius);
+  const drawable = radius !== null && (pin.locationKind === "exact" || pin.locationKind === "city");
+  const states = [...new Set(pin.serviceStates)].join(", ");
+  const radiusText = radius === null ? "" : drawable
+    ? `${radius} mi radius${pin.locationKind === "city" ? " · Approximate center" : ""}`
+    : `${radius} mi listed · Center needed`;
+  const description = [radiusText, states && `Listed service states · ${states}`].filter(Boolean).join(" · ");
+  const historical = pin.historicalState && `Previously confirmed statewide · ${pin.historicalState} · Reconfirm`;
+  return { radius: drawable ? radius : null, description: description || historical || "Coverage unconfirmed" };
+}
+
+type Point = { x: number; y: number };
+
+// Offset only the visual targets in screen pixels. Keep the real anchors for
+// coverage, leader lines and distances, even when many crews share one address.
+export function spreadPinTargets(points: Point[], jobs: Point[], spacing = 32) {
+  const occupied: Point[] = [];
+  const offsets: Point[] = [{ x: 0, y: 0 }];
+  function addRing(ring: number) {
+    for (let i = -ring; i <= ring; i++) {
+      for (let j = -ring; j <= ring; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) === ring) offsets.push({ x: i * spacing, y: j * spacing });
+      }
+    }
+    offsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  }
+  let rings = 0;
+  return points.map((point) => {
+    for (;;) {
+      for (const delta of offsets) {
+        const x = point.x + delta.x;
+        const y = point.y + delta.y;
+        if (occupied.some((p) => Math.abs(p.x - x) < spacing && Math.abs(p.y - y) < spacing)) continue;
+        if (jobs.some((p) => Math.abs(p.x - x) < 24 && p.y > y - 40 && p.y < y + 10)) continue;
+        occupied.push({ x, y });
+        return { x, y };
+      }
+      addRing(++rings);
+    }
+  });
+}

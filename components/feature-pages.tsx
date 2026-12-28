@@ -18,6 +18,7 @@ import { fetchCrewMapPerformance, fetchDocumentLibrary, fetchInvoiceSummary, fet
 import { listNotes } from "../lib/notepad-store";
 import { DocumentsWorkspace } from "./documents-workspace";
 import { NotepadWorkspace } from "./notepad-workspace";
+import { directoryProfile } from "../lib/contractor-trades";
 import { toSubcontractorPins, toWorkOrderPins } from "../lib/subcontractor-pins";
 import { loadGptStore } from "../lib/integrations/gpt-bridge";
 
@@ -129,11 +130,17 @@ async function SubcontractorMapPage({ trade }: { trade: string }) {
     fetchModuleRows({ ...moduleMap["work-orders"], select: "*, customers(company_name), locations(*)" }),
   ]);
   const performance = await fetchCrewMapPerformance(jobs);
+  const pins = toSubcontractorPins(subs);
+  const located = new Set(pins.map(pin => pin.id));
+  const unplaced = subs.filter(row => !located.has(String(row.id))).map(row => ({
+    id: String(row.id), companyName: String(row.company_name || "Unnamed crew"),
+    status: String(row.status ?? "unknown"), trades: directoryProfile(row).trades,
+  }));
   return (
     <div className="mx-auto grid max-w-7xl gap-6">
       <ToolHeader
         title="Subcontractor Map"
-        description="Find crews for an open job using recorded coverage. Select a job on the map or in the list, then review your options before assigning."
+        description="Hover over a pin to see coverage. Click or tap to keep it open. Select the map background to clear it."
         action={
           <div className="flex flex-wrap items-center gap-3"><Link className="font-bold underline" href="/subcontractors">Contractor directory</Link>
           <Link className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-black text-white" href="/subcontractors/new">
@@ -146,7 +153,8 @@ async function SubcontractorMapPage({ trade }: { trade: string }) {
       <SubcontractorMapPanel
         key={trade}
         initialTrade={trade}
-        subcontractors={toSubcontractorPins(subs)}
+        subcontractors={pins}
+        unplaced={unplaced}
         workOrders={toWorkOrderPins(jobs)}
         performance={performance.evidence}
         costsAvailable={performance.costsAvailable}

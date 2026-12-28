@@ -59,6 +59,11 @@ export function directoryProfile(row: Record<string, unknown>) {
   const saved = recordedTrades(row.trades ?? row.trade_types);
   const explicit = { trades: saved, hint: "" };
   if (saved.length || typeof row.notes !== "string") return explicit;
+  // Multiline directory exports keep the requested service on line three.
+  const service = row.notes.split(/\r?\n/, 3)[2]?.split("·", 1)[0].trim();
+  if (service && /^(?:exterior )?fire[ -]?watch$/i.test(service)) {
+    return { trades: ["Fire watch"], hint: "Verify scope" };
+  }
   const parts = row.notes.split("\n", 1)[0].split(/\s+·\s+/);
   const boundary = parts.findIndex((text, i) => i >= 2 && statusPrefix.test(text));
   if (boundary < 2) return explicit;

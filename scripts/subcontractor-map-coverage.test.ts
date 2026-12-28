@@ -82,3 +82,37 @@ test("legacy scopes are display-only, preserve holds, and do not infer a trade f
   assert.deepEqual(directoryProfile({ notes: "Office · Fence washing · Unranked · Follow up" }).trades, ["Cleaning & grounds"]);
   assert.deepEqual(directoryProfile({ notes: "Office · Gate repair; mobile welding asked, not confirmed · Lead contacted · Pending" }).trades, ["Gates & operators"]);
 });
+
+import { coveragePreview, spreadPinTargets } from "../lib/subcontractor-map-coverage.ts";
+
+test("a hover bubble uses documented mileage and never centers it on a state or inquiry", () => {
+  const data = { serviceRadius: 52, serviceStates: ["LA", "TX", "TX"] };
+  assert.equal(coveragePreview({ ...data, locationKind: "exact" }).radius, 52);
+  assert.match(coveragePreview({ ...data, locationKind: "city" }).description, /Approximate center/);
+  for (const locationKind of ["state", "service", "market"] as const) {
+    const preview = coveragePreview({ ...data, locationKind });
+    assert.equal(preview.radius, null);
+    assert.match(preview.description, /Center needed.*LA, TX$/);
+  }
+  assert.deepEqual(coveragePreview({ locationKind: "city", serviceRadius: null, serviceStates: [] }),
+    { radius: null, description: "Coverage unconfirmed" });
+});
+
+test("co-located pins fan out without moving their coverage center or covering an open job", () => {
+  const center = { x: 200, y: 150 };
+  const points = Array(30).fill(center).concat({ x: 203, y: 145 });
+  const positions = spreadPinTargets(points, [center]);
+  assert.equal(positions.length, 31);
+  assert.deepEqual(center, { x: 200, y: 150 });
+  for (const [i, pos] of positions.entries()) {
+    assert.notDeepEqual(pos, center);
+    assert.ok(positions.slice(0, i).every(p => Math.abs(p.x - pos.x) >= 32 || Math.abs(p.y - pos.y) >= 32));
+  }
+  assert.deepEqual(spreadPinTargets([center], []), [center]);
+});
+
+test("multiline import service labels remain filterable without treating an inquiry as approval", () => {
+  assert.deepEqual(directoryProfile({ notes: "Inquiry\nCity, ST · Requested job location only\nExterior fire watch\nNotes" }),
+    { trades: ["Fire watch"], hint: "Verify scope" });
+  assert.deepEqual(directoryProfile({ notes: "Inquiry\nCity, ST\nAsk about fire watch" }).trades, []);
+});

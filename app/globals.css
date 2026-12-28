@@ -167,3 +167,39 @@ button, .button-like { font: inherit; }
   .app-sidebar { display: flex; position: sticky; top: 0; height: 100vh; }
   .app-mobile-bar { display: none; }
 }
+
+.subcontractor-leaflet-map .crew-pin span {
+  position: absolute;
+  left: 3px;
+  top: 1px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid white;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: -2px 3px 5px #0f172a55;
+  pointer-events: none;
+}
+.subcontractor-leaflet-map .crew-pin span::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: white;
+}
+.subcontractor-leaflet-map .crew-pin:is(:hover, :focus-visible) span {
+  outline: 3px solid #38bdf8;
+}
+.subcontractor-leaflet-map .crew-coverage-card {
+  position: absolute;
+  pointer-events: none;
+  z-index: 700;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #0f1d35;
+  color: white;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 5px 20px #0f172a4d;
+  overflow-wrap: anywhere;
+}
