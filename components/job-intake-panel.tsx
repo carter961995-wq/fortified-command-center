@@ -147,7 +147,7 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
   const [reviewPending, setReviewPending] = useState(false);
 
   const selected = useMemo(
-    () => records.find((record) => record.id === selectedId) ?? records[0] ?? null,
+    () => selectedId ? records.find((record) => record.id === selectedId) ?? null : records[0] ?? null,
     [records, selectedId]
   );
 
@@ -241,6 +241,16 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
       if (successMessage) setMessage(successMessage);
     });
   }
+
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    const id = selected.id, updatedAt = selected.updatedAt;
+    fetch("/api/integrations/job-intake/ai-review", { method:"POST", headers:{"content-type":"application/json"},
+      body:JSON.stringify({id, expectedUpdatedAt:updatedAt, live:false}), signal:controller.signal })
+      .then(r=>r.ok?r.json():null).then(body=>{if(body?.review && !controller.signal.aborted) setAiReview(prev => prev?.recordId === id && prev.updatedAt === updatedAt && prev.mode === "openai" ? prev : body.review);}).catch(()=>{});
+    return ()=>controller.abort();
+  }, [selected?.id, selected?.updatedAt]);
 
   async function runAiReview(live: boolean) {
     if (!selected || reviewPending) return;
@@ -559,7 +569,7 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
                       <h3 className="mt-1 text-lg font-black text-white">Review work order before dispatch</h3>
                       <p className="mt-1 text-xs leading-5 text-slate-400">
                         Compare source evidence, check conflicting limits and duplicate work-order IDs, and see the proposed crew.
-                        Local review is free. Live AI is optional, sends cleaned job text to OpenAI, and never changes or sends anything.
+                        Local review is free. Live AI sends cleaned job text to OpenAI and never changes or sends anything. Optional automatic reviews are cached.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -583,7 +593,7 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
                       </div>
                       {currentReview.notice && <p className="text-xs text-amber-200">{currentReview.notice}</p>}
                       {!currentReview.apiEnabled && <p className="text-xs text-slate-400">
-                        Live AI not enabled. Set the server-only OpenAI key and opt in; local review works without credits.
+                        Live AI not enabled. Desktop: Fortified → AI Connection. Hosted: configure the server-only OpenAI key. Local review works without credits.
                       </p>}
                       <div className="rounded-lg border border-[#223758] bg-[#091225] p-3">
                         <p className="text-xs font-black uppercase text-amber-200">Review checklist</p>

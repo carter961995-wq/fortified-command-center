@@ -1,4 +1,5 @@
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, shell, Menu, ipcMain, safeStorage } = require("electron");
+const { saveConnection, disableConnection, connectionEnv } = require("./ai-credential.cjs");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -22,6 +23,7 @@ let mainWindow = null;
 let logStream = null;
 let logPath = null;
 let serverReady = false;
+let aiSetupWindow = null;
 
 if (process.platform === "win32") {
   app.disableHardwareAcceleration();
@@ -76,7 +78,7 @@ function stopServerProcess() {
 
 function spawnBundledServer({ appRoot, serverPath, port, userDataDir, shimDir }) {
   const env = buildServerEnv({
-    processEnv: process.env,
+    processEnv: { ...process.env, ...connectionEnv(userDataDir, safeStorage) },
     port,
     userDataDir,
     execPath: process.execPath,
@@ -293,6 +295,51 @@ async function loadDashboard(startUrl) {
   await mainWindow.loadURL(target);
 }
 
+function openAiSetup() {
+  if (!app.isPackaged) {
+    dialog.showMessageBox({ message: "Development builds use server-only OPENAI_API_KEY and FORTIFIED_AI_ENABLED=true." });
+    return;
+  }
+  if (aiSetupWindow && !aiSetupWindow.isDestroyed()) { aiSetupWindow.focus(); return; }
+  aiSetupWindow = new BrowserWindow({
+    parent: mainWindow, modal: true, width: 580, height: 630, resizable: true,
+    title: "Fortified AI Connection",
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true,
+      preload: path.join(__dirname, "ai-setup-preload.cjs") },
+  });
+  aiSetupWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  aiSetupWindow.webContents.on("will-navigate", event => event.preventDefault());
+  aiSetupWindow.on("closed", () => { aiSetupWindow = null; });
+  void aiSetupWindow.loadFile(path.join(__dirname, "ai-setup.html"));
+}
+
+function setupDesktopMenu() {
+  const trusted = (event) => aiSetupWindow && !aiSetupWindow.isDestroyed() &&
+    event.sender === aiSetupWindow.webContents && event.senderFrame === aiSetupWindow.webContents.mainFrame;
+  let restarting = false;
+  const restart = () => { if (!restarting) { restarting = true; stopServerProcess(); setTimeout(() => { app.relaunch(); app.quit(); }, 1500); } return { ok: true }; };
+  ipcMain.handle("fortified-ai-save", (event, key, autoReview) => {
+    if (!trusted(event)) return { ok: false, error: "Open AI Connection from the desktop menu." };
+    if (restarting) return {ok:true};
+    try { saveConnection(app.getPath("userData"), safeStorage, key, autoReview === true); return restart(); }
+    catch { return { ok: false, error: "Check your key and ensure OS secure storage is available." }; }
+  });
+  ipcMain.handle("fortified-ai-disable", (event) => {
+    if (!trusted(event)) return { ok: false, error: "Open AI Connection from the desktop menu." };
+    if (restarting) return {ok:true};
+    try { disableConnection(app.getPath("userData")); return restart(); }
+    catch { return { ok: false, error: "Could not save settings." }; }
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
+    { label: "Fortified", submenu: [
+      { label: "AI Connection…", click: openAiSetup },
+      { type: "separator" }, { role: "quit" },
+    ]},
+    { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
+  ]));
+}
+
 async function startApp() {
   openLog();
   if (!mainWindow || mainWindow.isDestroyed()) {
@@ -340,7 +387,7 @@ if (!gotLock) {
     mainWindow.focus();
   });
 
-  app.whenReady().then(startApp).catch((error) => {
+  app.whenReady().then(() => { setupDesktopMenu(); return startApp(); }).catch((error) => {
     dialog.showErrorBox(
       "Fortified Command Center failed to start",
       asErrorMessage(error),

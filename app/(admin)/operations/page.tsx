@@ -3,6 +3,7 @@ import { isLiveLocalMode } from "../../../lib/env";
 import { businessToday } from "../../../lib/business";
 import { readRegister } from "../../../lib/operations-store";
 import Operations from "../../../components/operations";
+import { loadJobIntakeStore } from "../../../lib/integrations/job-intake";
 export const dynamic = "force-dynamic";
 
 async function loadRows(
@@ -28,7 +29,7 @@ export default async function OperationsPage() {
   if (!supabase)
     return <p>Open the desktop workspace or sign in to your Command Center.</p>;
   try {
-    const register = await readRegister();
+    const [register, intake] = await Promise.all([readRegister(), loadJobIntakeStore()]);
     const [
       jobs,
       invoices,
@@ -126,6 +127,9 @@ export default async function OperationsPage() {
     return (
       <Operations
         register={register}
+        intake={intake.records.map(r => ({id:r.id, status:r.status, category:r.category, dispatchHold:r.dispatchHold, receivedAt:r.receivedAt, subject:r.subject,
+          parsed:{workOrderNumber:r.parsed.workOrderNumber, city:r.parsed.city, state:r.parsed.state, description:r.parsed.description, dueDate:r.parsed.dueDate, priority:r.parsed.priority, tradeType:r.parsed.tradeType},
+          workOrderId:r.workOrderId, dispatch:r.dispatch ? {status:r.dispatch.status, contractorName:r.dispatch.contractorName, updatedAt:r.dispatch.updatedAt, sentAt:r.dispatch.sentAt}:null}))}
         today={today}
         local={isLiveLocalMode()}
         jobs={jobRows}

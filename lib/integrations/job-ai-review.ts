@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { userDataDir, withFileLock } from "../file-lock.ts";
 import type { JobIntakeRecord, ParsedJobFields } from "./job-intake.ts";
+import { isDemoMode, isSupabaseConfigured } from "../env.ts";
 
 export const REVIEW_FIELDS = [
   "workOrderNumber", "portalJobId", "storeNumber", "customerName", "address",
@@ -238,13 +239,71 @@ export async function requestOpenAiEvidence(source: string, fetcher: typeof fetc
   return validateModelEvidence(JSON.parse(texts[0]!), source);
 }
 
+type AutoReviewRecord = { sourceHash: string; attemptedAt: string; evidence?: Evidence[] };
+function autoReviewPath(recordId: string) {
+  return path.join(userDataDir(), "ai-review-cache", createHash("sha256").update(recordId).digest("hex") + ".json");
+}
+function sourceHash(text: string) { return createHash("sha256").update(text).digest("hex"); }
+async function readAutoReview(id: string): Promise<AutoReviewRecord | null> {
+  try { return JSON.parse(await readFile(autoReviewPath(id), "utf8")) as AutoReviewRecord; }
+  catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+}
+async function writeAutoReview(id: string, entry: AutoReviewRecord) {
+  const target = autoReviewPath(id); const temp = target + "." + randomUUID() + ".tmp";
+  await mkdir(path.dirname(target), { recursive: true });
+  try { await writeFile(temp, JSON.stringify(entry), {mode:0o600}); await rename(temp,target); }
+  finally { await rm(temp,{force:true}); }
+}
+export function autoReviewEligible(record: JobIntakeRecord, since: string) {
+  const limit = Date.parse(since), created = Date.parse(record.createdAt), received = Date.parse(record.receivedAt);
+  return Number.isFinite(limit) && Number.isFinite(created) && created >= limit && Number.isFinite(received) && received >= limit &&
+    record.status !== "dismissed" && record.dispatch?.status !== "withdrawn" &&
+    !record.dispatchHold && ["work_order","invitation_to_bid","approved_quote"].includes(record.category) &&
+    ["gmail","mhelpdesk","truesource"].includes(record.source);
+}
+export async function reviewNewIntake(records: JobIntakeRecord[], fetcher: typeof fetch = fetch) {
+  // Only a locally configured desktop with explicit opt-in may make background model calls.
+  const since = process.env.FORTIFIED_AI_AUTO_SINCE || "";
+  if (!enabled() || !since || isDemoMode() || isSupabaseConfigured() || process.env.HOSTNAME !== "127.0.0.1") return false;
+  for (const record of records.filter(r=>autoReviewEligible(r,since)).sort((a,b)=>a.createdAt.localeCompare(b.createdAt))) {
+    const source = cleanSource(record);
+    if (!source.text.trim()) continue;
+    const claimed = await withFileLock("ai-auto-"+createHash("sha256").update(record.id).digest("hex"), async()=>{
+      if (await readAutoReview(record.id)) return false;
+      // Mark the attempt before any external call. Never retry a failure automatically.
+      await writeAutoReview(record.id,{sourceHash:sourceHash(source.text),attemptedAt:new Date().toISOString()});
+      return true;
+    });
+    if (!claimed) continue;
+    try {
+      const evidence = await requestOpenAiEvidence(source.text,fetcher);
+      await writeAutoReview(record.id,{sourceHash:sourceHash(source.text),attemptedAt:new Date().toISOString(),evidence});
+    } catch { /* leave the durable attempted marker; manual review remains available */ }
+    return true; // At most one new record each monitor cycle; global call limits also apply.
+  }
+  return false;
+}
+
 export async function reviewJob(record: JobIntakeRecord, related: JobIntakeRecord[], options: { live?: boolean; fetcher?: typeof fetch } = {}): Promise<JobAiReview> {
   const source = cleanSource(record);
   let evidence = localEvidence(source.text);
   let mode: JobAiReview["mode"] = "local";
   let notice: string | undefined;
-  if (options.live) {
-    if (!source.text.trim()) notice = "No source text available for live review.";
+  // Cached automatic evidence never costs another API request and is valid only for identical cleaned source.
+  let autoInProgress = false;
+  if (!isDemoMode()) {
+    try {
+      const cached = await readAutoReview(record.id);
+      if (cached?.sourceHash === sourceHash(source.text) && Array.isArray(cached.evidence)) {
+        evidence = dedupe([...evidence, ...validateModelEvidence({fields:cached.evidence},source.text)]);
+        mode = "openai";
+        notice = "Automatic AI review saved for this exact source; no additional API call.";
+      } else if (cached?.sourceHash === sourceHash(source.text) && Date.now() - Date.parse(cached.attemptedAt) < 60_000) { autoInProgress = true; }
+    } catch { /* unavailable cache does not block local review */ }
+  }
+  if (options.live && mode !== "openai") {
+    if (autoInProgress) notice = "An automatic review is in progress or recently attempted. Use local evidence and try again later.";
+    else if (!source.text.trim()) notice = "No source text available for live review.";
     else if (!enabled()) notice = "Live AI is disabled. Local review uses no API credits.";
     else {
       try {
