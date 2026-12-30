@@ -277,3 +277,19 @@ workflow records delivery without granting access to an internal raw job record;
 do not use legacy contractor portal access as a substitute for the reviewed
 projection. Live credentials, tenant aliases, and customer-specific rules still
 need an owner-led setup.
+
+
+## Fortified AI copilot (Job Intake)
+
+Select a current work order in **Job Intake**. **Local review (free)** checks exact source evidence for identifiers, the explicitly stated DNE/NTE, conflicting values, duplicate work-order numbers, incomplete location, tracker linkage, attachments and the already proposed crew. It never changes records. Missing evidence is a review flag, not evidence that work was unperformed or invoices are missing.
+
+**Review with OpenAI** adds a second structured extraction pass on the current job's cleaned subject and body. Exact cited text is verified locally, and suggestions are compared to the stored fields. It does not approve prices, create duplicate jobs, modify the tracker, dispatch contractors, send emails, create invoices, or supersede customer written requirements. Do not interpret "matches" as authorization; always verify the provider and the actual work order. Use the existing owner-approved crew workflow for all outbound actions.
+
+The live option is **disabled by default**, uses no API calls during sync, and never runs in demo mode. To enable it:
+
+1. Verify the linked OpenAI API organization has promotional credit in its Billing → Credit grants page. Keep API paid auto-recharge off and use a restricted project key. The linked ChatGPT subscription alone does not authorize API requests or guarantee a grant.
+2. Set server-only `OPENAI_API_KEY` and `FORTIFIED_AI_ENABLED=true` in your deployment environment or local desktop launch environment. Do not commit or paste a secret in the UI or use a public `NEXT_PUBLIC_*` variable. The separate `FORTIFIED_GPT_API_KEY` authenticates the existing GPT Bridge and is not an OpenAI key.
+3. Hosted mode requires Command Center owner authentication. Desktop mode uses the loopback-bound Electron server and same-origin POST. If running development locally, bind Next to 127.0.0.1 with `HOSTNAME=127.0.0.1`.
+4. Click **Review with OpenAI** only on a job whose source may be shared with the API. It sends up to 10,000 cleaned characters (no attachments, internal notes, from address, links or detected credential lines), uses GPT-4.1 mini via Responses API, requests `store: false`, and limits the output to 1,500 tokens. This is not a zero-retention guarantee; avoid sensitive records. The app reserves at most 10 requests per UTC day and 100 per UTC month per local data directory. It never retries an API failure, and returns local review if the live call fails. These guardrails are not a provider-wide hard dollar cap; configure the API project/organization limits separately.
+
+`npm run test:unit` runs synthetic fixtures and mocked OpenAI calls; no API key, external model request, or spend is required.

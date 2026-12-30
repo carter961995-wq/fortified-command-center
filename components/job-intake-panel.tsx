@@ -15,6 +15,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import type { ContractorCopy } from "../lib/integrations/job-intake";
+import type { JobAiReview } from "../lib/integrations/job-ai-review";
 
 type ParsedJobFields = {
   customerName?: string;
@@ -47,6 +48,7 @@ type JobIntakeRecord = {
   sourceRef: string;
   dispatchHold?: string;
   receivedAt: string;
+  updatedAt: string;
   subject?: string;
   from?: string;
   snippet?: string;
@@ -141,11 +143,15 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
   const [sourceFilter, setSourceFilter] = useState<"all" | JobIntakeRecord["source"]>("all");
   const [groupProjects, setGroupProjects] = useState(true);
   const [isPending, startTransition] = useTransition();
+  const [aiReview, setAiReview] = useState<JobAiReview | null>(null);
+  const [reviewPending, setReviewPending] = useState(false);
 
   const selected = useMemo(
     () => records.find((record) => record.id === selectedId) ?? records[0] ?? null,
     [records, selectedId]
   );
+
+  const currentReview = aiReview?.recordId === selected?.id && aiReview?.updatedAt === selected?.updatedAt ? aiReview : null;
 
   const crewWorkflow = Boolean(selected?.dispatch || selected?.dispatchHold || ["work_order", "approved_quote"].includes(selected?.category ?? ""));
 
@@ -234,6 +240,27 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
       setRecords((current) => current.map((record) => (record.id === body.record.id ? body.record : record)));
       if (successMessage) setMessage(successMessage);
     });
+  }
+
+  async function runAiReview(live: boolean) {
+    if (!selected || reviewPending) return;
+    setReviewPending(true);
+    setMessage("");
+    setAiReview(null);
+    try {
+      const response = await fetch("/api/integrations/job-intake/ai-review", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: selected.id, expectedUpdatedAt: selected.updatedAt, live }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Review failed.");
+      setAiReview(body.review);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Review unavailable.");
+    } finally {
+      setReviewPending(false);
+    }
   }
 
   function importManual() {
@@ -524,6 +551,76 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
                     ) : null}
                   </div>
                 ) : null}
+
+                <section className="mt-5 rounded-xl border border-orange-400/40 bg-[#0c172b] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-black uppercase tracking-wide text-orange-300">Fortified AI copilot</p>
+                      <h3 className="mt-1 text-lg font-black text-white">Review work order before dispatch</h3>
+                      <p className="mt-1 text-xs leading-5 text-slate-400">
+                        Compare source evidence, check conflicting limits and duplicate work-order IDs, and see the proposed crew.
+                        Local review is free. Live AI is optional, sends cleaned job text to OpenAI, and never changes or sends anything.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button className="rounded-lg border border-[#2b4168] px-3 py-2 text-xs font-black text-slate-200 disabled:opacity-50"
+                        disabled={reviewPending} onClick={() => runAiReview(false)} type="button">
+                        {reviewPending ? "Reviewing…" : "Local review (free)"}
+                      </button>
+                      <button className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-black text-white disabled:opacity-50"
+                        disabled={reviewPending || currentReview?.apiEnabled === false} onClick={() => runAiReview(true)} type="button">
+                        Review with OpenAI
+                      </button>
+                    </div>
+                  </div>
+                  {currentReview ? (
+                    <div className="mt-4 grid gap-3">
+                      <div className="flex flex-wrap gap-2 text-xs font-bold text-slate-400">
+                        <span className="rounded-full border border-orange-400/30 px-3 py-1 text-orange-200">
+                          {currentReview.mode === "openai" ? "OpenAI + local evidence" : "Local evidence only"}
+                        </span>
+                        <span className="rounded-full border border-[#2b4168] px-3 py-1">Read-only · no dispatch</span>
+                      </div>
+                      {currentReview.notice && <p className="text-xs text-amber-200">{currentReview.notice}</p>}
+                      {!currentReview.apiEnabled && <p className="text-xs text-slate-400">
+                        Live AI not enabled. Set the server-only OpenAI key and opt in; local review works without credits.
+                      </p>}
+                      <div className="rounded-lg border border-[#223758] bg-[#091225] p-3">
+                        <p className="text-xs font-black uppercase text-amber-200">Review checklist</p>
+                        {currentReview.flags.length ? <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-amber-100">
+                          {currentReview.flags.map(flag => <li key={flag}>{flag}</li>)}
+                        </ul> : <p className="mt-2 text-xs text-slate-300">No checklist flags found. Still confirm scope, rates and approval.</p>}
+                        <p className="mt-2 text-xs text-slate-300">Proposed crew: {currentReview.proposedCrew || "None"}</p>
+                        {currentReview.crewReason && <p className="text-xs text-slate-400">{currentReview.crewReason}</p>}
+                      </div>
+                      <div className="overflow-x-auto rounded-lg border border-[#223758]">
+                        <table className="w-full text-left text-xs text-slate-200">
+                          <thead className="bg-[#15243f] text-[10px] uppercase text-slate-400">
+                            <tr><th className="p-2">Field</th><th className="p-2">Recorded</th><th className="p-2">Source evidence</th><th className="p-2">Review</th></tr>
+                          </thead>
+                          <tbody>
+                            {currentReview.rows.map(row => (
+                              <tr key={row.field} className="border-t border-[#223758] align-top">
+                                <td className="p-2 font-semibold">{row.field.replace(/([A-Z])/g, " $1")}</td>
+                                <td className="p-2">{row.recorded ?? "—"}</td>
+                                <td className="p-2">
+                                  {row.candidates.length ? row.candidates.map(candidate => (
+                                    <div className="mb-2 last:mb-0" key={candidate.field + candidate.value}>
+                                      <span className="font-bold text-white">{candidate.value}</span>
+                                      <p className="mt-0.5 whitespace-pre-wrap text-slate-400">“{candidate.evidence}”</p>
+                                    </div>
+                                  )) : <span className="text-slate-500">No exact evidence found</span>}
+                                </td>
+                                <td className={`p-2 font-bold ${row.status === "matches" ? "text-emerald-300" : "text-amber-200"}`}>{row.status}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <p className="text-xs text-slate-400">Review the original source and use the existing tracker/dispatch controls. AI never overwrites the job, approves a cap, assigns a crew, creates an invoice or sends an email.</p>
+                    </div>
+                  ) : reviewPending ? <p className="mt-3 text-xs text-orange-200">Gathering review evidence…</p> : null}
+                </section>
 
                 {selected.dispatchHold ? <p className="mt-3 text-sm font-semibold text-amber-200">{selected.dispatchHold}</p> : null}
                 <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
