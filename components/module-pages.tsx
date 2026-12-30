@@ -128,13 +128,27 @@ export async function ModuleListPage({ slug, page = 1, q = "", status = "", trad
   );
 }
 
-export async function ModuleNewPage({ slug }: { slug: string }) {
+export async function ModuleNewPage({ slug, workOrderId }: { slug: string; workOrderId?: string }) {
   const def = moduleForSlug(slug);
   if (!def) notFound();
+  let prefill: PlainRow | undefined;
+  if (workOrderId && ["quotes","invoices"].includes(slug)) {
+    const { supabase } = await getSessionContext();
+    if (!supabase) return <ErrorNotice message="Sign in before preparing the linked draft." />;
+    const { data: job, error } = await supabase.from("work_orders").select("id,customer_id,location_id,status,scope_summary").eq("id",workOrderId).maybeSingle();
+    if (error || !job || !job.customer_id || !job.location_id || job.status === "Cancelled") return <ErrorNotice message="Verify the selected work order, customer and location first." />;
+    const { data: linked, error: linkedError } = await supabase.from(def.table).select("id,status").eq("work_order_id",workOrderId);
+    if (linkedError) return <ErrorNotice message="Could not verify existing billing records. Open the work order before continuing." />;
+    const existing = (linked ?? []).find(row => slug === "invoices" ? row.status !== "void" : ["draft","sent","approved"].includes(row.status));
+    if (existing) return <Card><p>A linked {def.singular.toLowerCase()} already exists. Review it rather than creating another.</p><ButtonLink href={`/${slug}/${existing.id}`}>Open existing record</ButtonLink></Card>;
+    if (slug === "invoices" && job.status !== "Ready to Invoice") return <ErrorNotice message="Verify completion and mark the job Ready to Invoice before preparing a new draft." />;
+    prefill = { work_order_id:job.id, customer_id:job.customer_id, location_id:job.location_id, status:"draft" };
+  }
   return (
     <div className="grid gap-6">
       <PageHeader title={`New ${def.singular}`} description={def.description} />
-      <RecordForm def={def} />
+      {prefill && <Card><p>Linked draft: verify the scope, price, prior customer records and applicable terms. No price is inferred from a DNE/NTE and nothing is sent automatically.</p></Card>}
+      <RecordForm def={def} record={prefill} />
     </div>
   );
 }

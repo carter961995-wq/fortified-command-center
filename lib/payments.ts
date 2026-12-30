@@ -17,7 +17,8 @@ async function syncInvoiceTotals(client: DataClient, invoiceId: string) {
   const total = subtotal > 0 ? subtotal + tax : Number((invoice as PlainRow | null)?.total_amount ?? 0);
   const openingApplied = Number((invoice as PlainRow | null)?.opening_applied ?? 0);
   const amountPaid = Math.round(((payments ?? []) as PlainRow[]).reduce((sum, row) => sum + Number(row.amount ?? 0), openingApplied) * 100) / 100;
-  const status = invoiceStatusFromBalance(total, amountPaid, (invoice as PlainRow | null)?.due_date ? String((invoice as PlainRow).due_date) : null);
+  const recorded = (invoice as PlainRow | null)?.status;
+  const status = recorded === "draft" || recorded === "void" ? recorded : invoiceStatusFromBalance(total, amountPaid, (invoice as PlainRow | null)?.due_date ? String((invoice as PlainRow).due_date) : null);
   const balanceDue = Math.max(Math.round((total - amountPaid) * 100) / 100, 0);
   const updates: PlainRow = { subtotal, total_amount: total, amount_paid: amountPaid, balance_due: balanceDue, status };
   if (status === "paid" && !(invoice as PlainRow | null)?.paid_at) updates.paid_at = new Date().toISOString();

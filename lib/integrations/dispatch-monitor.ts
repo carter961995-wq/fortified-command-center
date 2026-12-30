@@ -634,6 +634,13 @@ async function runCycle(options?: { sync?: boolean }): Promise<DispatchCycleResu
   }
 
   const result = await dispatchIncomingWorkOrders();
+  // Opt-in desktop auto-review operates on newly imported jobs only. It never dispatches or modifies intake.
+  if (options?.sync !== false && process.env.FORTIFIED_AI_AUTO_SINCE) {
+    try {
+      const { reviewNewIntake } = await import("./job-ai-review.ts");
+      await reviewNewIntake((await loadJobIntakeStore()).records);
+    } catch { /* keep dispatch monitoring available if local AI cache is unavailable */ }
+  }
   const next: DispatchCycleResult = {
     ...result,
     synced,

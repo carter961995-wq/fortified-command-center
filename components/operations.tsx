@@ -13,6 +13,7 @@ import {
   type Kind,
   type Register,
 } from "../lib/operations";
+import { dailyDesk, type DeskIntake } from "../lib/daily-desk";
 import { workOrderNextAction } from "../src/lib/operational-views";
 import Editor, { emptyEntry, names } from "./operations-editor";
 import "./operations.css";
@@ -59,6 +60,7 @@ type Sub = {
 };
 type Props = {
   register: Register;
+  intake: DeskIntake[];
   today: string;
   local: boolean;
   jobs: Job[];
@@ -68,6 +70,7 @@ type Props = {
   receipts: number;
 };
 const views = {
+  daily: "Daily desk",
   overview: "Overview",
   dispatch: "Dispatches",
   commitments: "Deadlines",
@@ -192,6 +195,9 @@ export default function Operations(p: Props) {
   useEffect(() => {
     revision.current = p.register.revision;
   }, [p.register.revision]);
+  const [lane, setLane] = useState("All");
+  const queue = dailyDesk(p.intake, p.jobs, p.quotes, p.invoices, p.register.entries, p.today);
+  useEffect(() => { if (view !== "daily") return; const t = setInterval(() => router.refresh(), 60_000); return () => clearInterval(t); }, [view, router]);
   const entries = p.register.entries,
     by = (kind: Kind) => entries.filter((r) => r.kind === kind);
   const clients = Array.from(
@@ -516,6 +522,21 @@ export default function Operations(p: Props) {
         ))}
       </nav>
       {message && <p role="status">{message}</p>}
+      {view === "daily" && (
+        <Group title="Daily operations desk" action={<button onClick={() => router.refresh()}>Refresh</button>}>
+          <p>Live workspace action queue. Verify source records, scope, prices and the latest correspondence before approving anything. A draft is not sent, and a tracker balance is not a bank receipt.</p>
+          <div className="ops-actions">
+            {["All","Dispatch","Quotes","Follow-ups","Closeout","Invoices"].map(name => <button key={name} aria-pressed={lane===name} onClick={()=>setLane(name)}>{name} ({queue.filter(a=>name==="All" || a.lane===name).length})</button>)}
+          </div>
+          {!queue.length && <p className="ops-empty">No actions from connected or imported records. <Link href="/job-sources">Connect job sources</Link>.</p>}
+          <Grid head={["Priority","Action / record","Evidence and next step","Open"]} rows={queue.filter(a=>lane==="All" || a.lane===lane).map(a=>[
+            a.priority>=85?"High":"Review",
+            <div><strong>{a.label}</strong><p>{a.subject}</p>{a.date && <small>{a.date}</small>}</div>,
+            <div>{a.detail}{a.draft && <details><summary>Suggested follow-up draft (not sent)</summary><p>{a.draft}</p><button onClick={()=>navigator.clipboard.writeText(a.draft!).then(()=>notify("Draft copied. Review recipient and latest correspondence before sending.")).catch(()=>notify("Copy unavailable; select the draft text."))}>Copy draft</button></details>}</div>,
+            <div><Link href={a.href}>Open record</Link>{a.secondary && <p><Link href={a.secondary.href}>{a.secondary.label}</Link></p>}</div>,
+          ])} />
+        </Group>
+      )}
       {view === "overview" && (
         <>
           <div className="ops-metrics">

@@ -61,7 +61,7 @@ export async function createRecordAction(slug: string, formData: FormData) {
     const total = Number(payload.total_amount ?? 0);
     const paid = Number(payload.amount_paid ?? 0);
     payload.balance_due = Math.max(total - paid, 0);
-    payload.status = invoiceStatusFromBalance(total, paid, payload.due_date ? String(payload.due_date) : null);
+    payload.status = payload.status === "draft" || payload.status === "void" ? payload.status : invoiceStatusFromBalance(total, paid, payload.due_date ? String(payload.due_date) : null);
     if (payload.status === "paid" && !payload.paid_at) payload.paid_at = new Date().toISOString();
     if (["sent", "partially_paid", "paid", "overdue"].includes(String(payload.status)) && !payload.sent_at) payload.sent_at = new Date().toISOString();
   }
@@ -86,7 +86,7 @@ export async function updateRecordAction(slug: string, id: string, formData: For
     const total = Number(payload.total_amount ?? 0);
     const paid = Number(payload.amount_paid ?? 0);
     payload.balance_due = Math.max(total - paid, 0);
-    payload.status = invoiceStatusFromBalance(total, paid, payload.due_date ? String(payload.due_date) : null);
+    payload.status = payload.status === "draft" || payload.status === "void" ? payload.status : invoiceStatusFromBalance(total, paid, payload.due_date ? String(payload.due_date) : null);
     if (payload.status === "paid" && !payload.paid_at) payload.paid_at = new Date().toISOString();
   }
 

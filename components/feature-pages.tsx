@@ -197,7 +197,7 @@ async function FenceBiblePage() {
   return <FenceBiblePanel initialBusiness={store.business} initialKnowledge={store.knowledge} />;
 }
 
-export async function FeaturePage({ slug, googleMessage, query = "", trade = "" }: { slug: string; googleMessage?: string; query?: string; trade?: string }) {
+export async function FeaturePage({ slug, googleMessage, query = "", trade = "", intakeId }: { slug: string; googleMessage?: string; query?: string; trade?: string; intakeId?: string }) {
   const page = featurePageMap[slug];
   if (slug === "planner") return <PlannerPage />;
   if (slug === "leads") return <LeadsPage />;
@@ -206,7 +206,7 @@ export async function FeaturePage({ slug, googleMessage, query = "", trade = "" 
     return <DocumentsWorkspace documents={library.documents} photos={library.photos} error={library.error} query={query} />;
   }
   if (slug === "notepad") return <NotepadWorkspace notes={await listNotes()} />;
-  if (slug === "job-intake") return <JobIntakePanel />;
+  if (slug === "job-intake") return <JobIntakePanel initialId={intakeId} />;
   if (slug === "email-inbox") return <EmailInboxPage googleMessage={googleMessage} />;
   if (slug === "measurement-tool") return <MeasurementTool />;
   if (slug === "subcontractor-map") return <SubcontractorMapPage trade={trade} />;

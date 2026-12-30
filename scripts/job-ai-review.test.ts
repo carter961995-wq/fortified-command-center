@@ -136,3 +136,29 @@ test("a subcontractor cap does not become the customer limit", async () => {
   assert.equal(cap?.candidates.length, 0);
   assert.deepEqual(validateModelEvidence({fields:[{field:"dneAmount",value:"$750",evidence:"NTE: $750"}]}, record.rawText), []);
 });
+
+test("optional background AI reviews only new source records, persists once and reuses exact-source evidence", async () => {
+  const {reviewNewIntake, autoReviewEligible} = await import("../lib/integrations/job-ai-review.ts");
+  await withTestLedger(async ()=>{
+    const keys=["HOSTNAME","FORTIFIED_AI_AUTO_SINCE","NEXT_PUBLIC_DEMO_MODE","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY"];
+    const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+    try {
+      Object.assign(process.env,{HOSTNAME:"127.0.0.1",FORTIFIED_AI_ENABLED:"true",OPENAI_API_KEY:"dummy-only",FORTIFIED_AI_AUTO_SINCE:"2026-12-02T00:00:00Z",NEXT_PUBLIC_DEMO_MODE:"false",NEXT_PUBLIC_SUPABASE_URL:"",NEXT_PUBLIC_SUPABASE_ANON_KEY:""});
+      const incoming={...base,id:"fresh",createdAt:"2026-12-03T00:00:00Z",receivedAt:"2026-12-03T00:00:00Z"};
+      assert.equal(autoReviewEligible(base,process.env.FORTIFIED_AI_AUTO_SINCE!),false);
+      assert.equal(autoReviewEligible({...incoming,receivedAt:base.receivedAt},process.env.FORTIFIED_AI_AUTO_SINCE!),false);
+      let calls=0;
+      const fetcher=async()=>{calls++;return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text:JSON.stringify({fields:[{field:"dneAmount",value:"$2,000",evidence:"DNE: $2,000"}]})}]}]});};
+      assert.equal(await reviewNewIntake([base,incoming],fetcher),true);
+      assert.equal(await reviewNewIntake([base,incoming],fetcher),false);
+      assert.equal(calls,1);
+      assert.equal((await reviewJob(incoming,[],{live:true,fetcher})).mode,"openai");
+      assert.equal(calls,1);
+      assert.equal((await reviewJob({...incoming,rawText:incoming.rawText+"\nChanged"},[],{live:false,fetcher})).mode,"local");
+      assert.equal(calls,1);
+      process.env.NEXT_PUBLIC_DEMO_MODE="true";
+      assert.equal(await reviewNewIntake([{...incoming,id:"other"}],fetcher),false);
+      assert.equal(calls,1);
+    } finally { for(const [key,value] of Object.entries(prior)) {if(value===undefined) delete process.env[key]; else process.env[key]=value;} }
+  });
+});

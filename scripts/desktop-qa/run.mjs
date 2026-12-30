@@ -140,6 +140,22 @@ async function saveDialog(page) {
 try {
   const page = await launch();
   console.log("Installed application reached dashboard.");
+  const osSecureStorage = await app.evaluate(({safeStorage}) => {
+    if(!safeStorage.isEncryptionAvailable()) return false;
+    const synthetic = "sk-synthetic-qa-only-123456";
+    return safeStorage.decryptString(safeStorage.encryptString(synthetic)) === synthetic;
+  });
+  assert.ok(osSecureStorage, "Windows OS secure storage must round-trip an isolated synthetic value");
+  const [aiWindow] = await Promise.all([
+    app.waitForEvent("window"),
+    app.evaluate(({Menu}) => Menu.getApplicationMenu().items.find(i=>i.label==="Fortified").submenu.items[0].click()),
+  ]);
+  await aiWindow.getByRole("heading",{name:"Connect paid OpenAI AI"}).waitFor();
+  await aiWindow.locator("#key").fill("invalid-synthetic-key");
+  await aiWindow.getByRole("button",{name:"Save and restart app"}).click();
+  await aiWindow.getByRole("alert").filter({hasText:"Check your key"}).waitFor();
+  await aiWindow.close();
+  console.log("Native secure AI setup window and invalid-key guard passed. No live API call.");
   await page
     .getByRole("link", { name: "National Operations", exact: true })
     .last()
@@ -162,6 +178,13 @@ try {
     .filter({ hasText: "0 new core records added" })
     .waitFor();
   console.log("Private import, receivables and duplicate protection passed.");
+  await tab(page,"Daily desk");
+  await page.getByText("QA-QUOTE · Acceptance client",{exact:true}).waitFor();
+  await page.getByText("Verify completion and billing",{exact:true}).waitFor();
+  await page.getByText("Suggested follow-up draft (not sent)",{exact:true}).first().waitFor();
+  await page.getByRole("button",{name:/Quotes \(1\)/}).click();
+  await page.getByText("Review existing quote draft",{exact:true}).waitFor();
+  console.log("Daily operations desk prioritizes live imported data and existing drafts.");
 
   await tab(page, "Waiting / blocked");
   await page.getByRole("link", { name: "QA-OPEN", exact: true }).waitFor();

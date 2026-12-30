@@ -113,3 +113,25 @@ test("resolveStandaloneRoot prefers a nested server that still has Next modules"
     assert.equal(launch.resolveStandaloneRoot(resources), nested);
   });
 });
+
+test("native AI setup persists encrypted key only, explicit opt-in and disable fail closed", async () => {
+  await withTempDir(async dir=>{
+    const creds = require("../electron/ai-credential.cjs");
+    const storage = { isEncryptionAvailable:()=>true, encryptString: key=>Buffer.from(key.split("").reverse().join("")), decryptString: encrypted=>encrypted.toString().split("").reverse().join("") };
+    const key = "sk-synthetic-example-key-only-12345";
+    assert.deepEqual(creds.connectionEnv(dir,storage),{});
+    assert.throws(()=>creds.saveConnection(dir,storage,"not-a-key"));
+    assert.throws(()=>creds.saveConnection(dir,{...storage,getSelectedStorageBackend:()=>"basic_text"},key));
+    creds.saveConnection(dir,storage,key,true);
+    const raw = await readFile(path.join(dir,"openai-connection.json"),"utf8");
+    assert.ok(!raw.includes(key));
+    assert.equal(creds.connectionEnv(dir,storage).OPENAI_API_KEY,key);
+    assert.equal(creds.connectionEnv(dir,storage).FORTIFIED_AI_ENABLED,"true");
+    assert.ok(creds.connectionEnv(dir,storage).FORTIFIED_AI_AUTO_SINCE);
+    assert.equal(creds.connectionEnv(dir,{...storage,isEncryptionAvailable:()=>false}).FORTIFIED_AI_ENABLED,"false");
+    creds.disableConnection(dir);
+    assert.deepEqual(creds.connectionEnv(dir,storage),{FORTIFIED_AI_ENABLED:"false",OPENAI_API_KEY:"",FORTIFIED_AI_AUTO_SINCE:""});
+    await writeFile(path.join(dir,"openai-connection.json"),"bad");
+    assert.equal(creds.connectionEnv(dir,storage).FORTIFIED_AI_ENABLED,"false");
+  });
+});
