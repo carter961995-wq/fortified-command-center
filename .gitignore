@@ -46,3 +46,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# A private directory travels separately from the program.
+/Private/
+/black-book.json
+/local-records.json
+/Fortified_Black_Book*.json

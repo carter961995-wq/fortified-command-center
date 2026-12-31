@@ -82,9 +82,10 @@ export function FenceBiblePanel({ initialBusiness, initialKnowledge }: FenceBibl
             the shop and the GPT stay on the same playbook.
           </p>
         </div>
-        <Link className="rounded-lg border border-slate-600 px-4 py-2 text-sm font-black text-slate-200" href="/settings">
-          GPT bridge
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link className="rounded-lg bg-orange-400 px-4 py-2 text-sm font-black text-slate-950" href="/fence-freddy">Ask Fence Freddy</Link>
+          <Link className="rounded-lg border border-slate-600 px-4 py-2 text-sm font-black text-slate-200" href="/settings">GPT bridge</Link>
+        </div>
       </header>
 
       {error ? (

@@ -128,6 +128,11 @@ test("native AI setup persists encrypted key only, explicit opt-in and disable f
     assert.equal(creds.connectionEnv(dir,storage).OPENAI_API_KEY,key);
     assert.equal(creds.connectionEnv(dir,storage).FORTIFIED_AI_ENABLED,"true");
     assert.ok(creds.connectionEnv(dir,storage).FORTIFIED_AI_AUTO_SINCE);
+    const previous = JSON.parse(raw);
+    delete previous.autoModel;
+    await writeFile(path.join(dir,"openai-connection.json"),JSON.stringify(previous));
+    assert.equal(creds.connectionEnv(dir,storage).FORTIFIED_AI_AUTO_SINCE,"");
+    assert.equal(creds.connectionEnv(dir,storage).OPENAI_API_KEY,key);
     assert.equal(creds.connectionEnv(dir,{...storage,isEncryptionAvailable:()=>false}).FORTIFIED_AI_ENABLED,"false");
     creds.disableConnection(dir);
     assert.deepEqual(creds.connectionEnv(dir,storage),{FORTIFIED_AI_ENABLED:"false",OPENAI_API_KEY:"",FORTIFIED_AI_AUTO_SINCE:""});

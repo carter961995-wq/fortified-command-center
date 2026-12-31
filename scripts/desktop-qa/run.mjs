@@ -150,12 +150,22 @@ try {
     app.waitForEvent("window"),
     app.evaluate(({Menu}) => Menu.getApplicationMenu().items.find(i=>i.label==="Fortified").submenu.items[0].click()),
   ]);
-  await aiWindow.getByRole("heading",{name:"Connect paid OpenAI AI"}).waitFor();
+  await aiWindow.getByRole("heading",{name:"Connect Fence Freddy"}).waitFor();
   await aiWindow.locator("#key").fill("invalid-synthetic-key");
   await aiWindow.getByRole("button",{name:"Save and restart app"}).click();
   await aiWindow.getByRole("alert").filter({hasText:"Check your key"}).waitFor();
   await aiWindow.close();
   console.log("Native secure AI setup window and invalid-key guard passed. No live API call.");
+  await visit(page, "/fence-freddy");
+  await page.getByRole("heading", { name: "Fence Freddy", exact: true }).waitFor();
+  await page.getByText("Live AI is off", {exact:true}).waitFor();
+  await page.getByText("gpt-6.3-astra", {exact:false}).first().waitFor();
+  await page.getByRole("button",{name:/Check a takeoff/}).click();
+  assert.match(await page.getByLabel("Ask Fence Freddy",{exact:true}).inputValue(), /takeoff/i);
+  assert.ok(await page.getByRole("button",{name:"Send",exact:true}).isDisabled());
+  await page.getByRole("button",{name:"New chat",exact:true}).click();
+  assert.equal(await page.getByLabel("Ask Fence Freddy",{exact:true}).inputValue(), "");
+  console.log("Fence Freddy opens, loads local status and starts a new chat without paid requests.");
   await page
     .getByRole("link", { name: "National Operations", exact: true })
     .last()

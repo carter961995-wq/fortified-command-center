@@ -1183,3 +1183,9 @@ export function importOperatingRecords(pack: unknown) {
   applyLocalSnapshot();
   return {added, remap};
 }
+
+// Refresh the local tables after a validated, backed-up directory import.
+export function reloadLocalData() {
+  ensureStore(false);
+  applyLocalSnapshot();
+}

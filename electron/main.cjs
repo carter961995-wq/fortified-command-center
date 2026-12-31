@@ -302,8 +302,8 @@ function openAiSetup() {
   }
   if (aiSetupWindow && !aiSetupWindow.isDestroyed()) { aiSetupWindow.focus(); return; }
   aiSetupWindow = new BrowserWindow({
-    parent: mainWindow, modal: true, width: 580, height: 630, resizable: true,
-    title: "Fortified AI Connection",
+    parent: mainWindow, modal: true, width: 610, height: 704, resizable: true,
+    title: "Fence Freddy · AI Connection",
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true,
       preload: path.join(__dirname, "ai-setup-preload.cjs") },
   });

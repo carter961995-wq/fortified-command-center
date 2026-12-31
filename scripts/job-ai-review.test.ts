@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile, mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { reviewJob, reserveAiRequest, validateModelEvidence, requestOpenAiEvidence } from "../lib/integrations/job-ai-review.ts";
@@ -79,6 +79,9 @@ test("live extraction sends cleaned source, bounded structured response, and no 
     const review = await reviewJob(record, [], { live: true, fetcher: async (url, init) => {
       assert.equal(url, "https://api.openai.com/v1/responses");
       const body = JSON.parse(String(init?.body));
+      assert.equal(body.model,"gpt-6.3-astra");
+      assert.equal(body.reasoning.effort,"low");
+      assert.match(body.input[0].content,/Fence Freddy/);
       assert.equal(body.store, false);
       assert.equal(body.max_output_tokens, 1500);
       assert.equal(body.text.format.strict, true);
@@ -160,5 +163,27 @@ test("optional background AI reviews only new source records, persists once and 
       assert.equal(await reviewNewIntake([{...incoming,id:"other"}],fetcher),false);
       assert.equal(calls,1);
     } finally { for(const [key,value] of Object.entries(prior)) {if(value===undefined) delete process.env[key]; else process.env[key]=value;} }
+  });
+});
+
+test("Location with a full street address is evidence while a store label alone is not", async () => {
+  const address = "100 Example St, Model City, AL 35201";
+  const review = await reviewJob({...base,rawText:"Location: Branch 12\nLocation: "+address}, []);
+  assert.deepEqual(review.rows.find(row=>row.field==="address")?.candidates.map(c=>c.value), [address]);
+});
+
+test("earlier-model evidence is never presented as Freddy or automatically rebilled", async () => {
+  await withTestLedger(async dir=>{
+    const folder = path.join(dir, "ai-review-cache");
+    await mkdir(folder);
+    const {createHash} = await import("node:crypto");
+    const digest = (s:string)=>createHash("sha256").update(s).digest("hex");
+    const file = path.join(folder,digest(base.id)+".json");
+    const old = {sourceHash:digest(base.subject+"\n"+base.rawText),attemptedAt:new Date().toISOString(),evidence:[]};
+    await writeFile(file,JSON.stringify(old));
+    assert.equal((await reviewJob(base,[])).mode,"local");
+    assert.deepEqual(JSON.parse(await readFile(file,"utf8")),old);
+    await writeFile(file,JSON.stringify({...old,model:"gpt-6.3-astra"}));
+    assert.equal((await reviewJob(base,[])).mode,"openai");
   });
 });

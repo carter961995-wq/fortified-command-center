@@ -11,7 +11,7 @@ function credentialPath(dir) { return path.join(dir, "openai-connection.json"); 
 function validKey(key) { return typeof key === "string" && /^sk-[A-Za-z0-9_-]{16,500}$/.test(key.trim()); }
 function saveConnection(dir, storage, key, autoReview = false) {
   if (!validKey(key) || !secureAvailable(storage)) throw new Error("A valid OpenAI project key and OS secure storage are required.");
-  writeConfig(dir, { enabled: true, encrypted: storage.encryptString(key.trim()).toString("base64"), autoSince: autoReview === true ? new Date().toISOString() : "" });
+  writeConfig(dir, { enabled: true, autoModel: "gpt-6.3-astra", encrypted: storage.encryptString(key.trim()).toString("base64"), autoSince: autoReview === true ? new Date().toISOString() : "" });
 }
 function disableConnection(dir) { writeConfig(dir, { enabled: false }); }
 function writeConfig(dir, data) {
@@ -27,7 +27,7 @@ function connectionEnv(dir, storage) {
     const data = JSON.parse(fs.readFileSync(credentialPath(dir), "utf8"));
     if (data.enabled === true && typeof data.encrypted === "string" && secureAvailable(storage)) {
       const key = storage.decryptString(Buffer.from(data.encrypted, "base64"));
-      if (validKey(key)) return { FORTIFIED_AI_ENABLED: "true", OPENAI_API_KEY: key.trim(), FORTIFIED_AI_AUTO_SINCE: typeof data.autoSince === "string" ? data.autoSince : "" };
+      if (validKey(key)) return { FORTIFIED_AI_ENABLED: "true", OPENAI_API_KEY: key.trim(), FORTIFIED_AI_AUTO_SINCE: data.autoModel === "gpt-6.3-astra" && typeof data.autoSince === "string" ? data.autoSince : "" };
     }
     return { FORTIFIED_AI_ENABLED: "false", OPENAI_API_KEY: "", FORTIFIED_AI_AUTO_SINCE: "" };
   } catch (error) {

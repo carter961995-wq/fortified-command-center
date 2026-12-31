@@ -565,11 +565,11 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
                 <section className="mt-5 rounded-xl border border-orange-400/40 bg-[#0c172b] p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-black uppercase tracking-wide text-orange-300">Fortified AI copilot</p>
+                      <p className="text-xs font-black uppercase tracking-wide text-orange-300">Fence Freddy</p>
                       <h3 className="mt-1 text-lg font-black text-white">Review work order before dispatch</h3>
                       <p className="mt-1 text-xs leading-5 text-slate-400">
                         Compare source evidence, check conflicting limits and duplicate work-order IDs, and see the proposed crew.
-                        Local review is free. Live AI sends cleaned job text to OpenAI and never changes or sends anything. Optional automatic reviews are cached.
+                        Local review is free. A live review shares cleaned job text with OpenAI using GPT-6.3 Astra. It can use paid credits. Freddy cannot dispatch or edit records.
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -579,15 +579,18 @@ export function JobIntakePanel({ initialId }: { initialId?: string }) {
                       </button>
                       <button className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-black text-white disabled:opacity-50"
                         disabled={reviewPending || currentReview?.apiEnabled === false} onClick={() => runAiReview(true)} type="button">
-                        Review with OpenAI
+                        Freddy review (paid)
                       </button>
+                      <Link className="rounded-lg border border-orange-400/50 px-3 py-2 text-xs font-black text-orange-200" href={`/fence-freddy?job=${encodeURIComponent(selected.id)}`}>
+                        Ask Fence Freddy
+                      </Link>
                     </div>
                   </div>
                   {currentReview ? (
                     <div className="mt-4 grid gap-3">
                       <div className="flex flex-wrap gap-2 text-xs font-bold text-slate-400">
                         <span className="rounded-full border border-orange-400/30 px-3 py-1 text-orange-200">
-                          {currentReview.mode === "openai" ? "OpenAI + local evidence" : "Local evidence only"}
+                          {currentReview.mode === "openai" ? "Freddy + local evidence" : "Local evidence only"}
                         </span>
                         <span className="rounded-full border border-[#2b4168] px-3 py-1">Read-only · no dispatch</span>
                       </div>

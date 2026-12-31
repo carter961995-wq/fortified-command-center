@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  MessageSquareText,
   BriefcaseBusiness,
   CalendarDays,
   ClipboardList,
@@ -25,6 +26,7 @@ import { navItems } from "../lib/schema";
 
 const navIcons = {
   Dashboard: LayoutDashboard,
+  "Fence Freddy": MessageSquareText,
   Planner: CalendarDays,
   Leads: Inbox,
   "Job Intake": ClipboardList,
@@ -35,6 +37,7 @@ const navIcons = {
   Invoicing: ReceiptText,
   "Measurement Tool": Ruler,
   Subcontractors: Users,
+  "Black Book": BookOpen,
   "Subcontractor Map": Map,
   "Website Extractor": Globe,
   Documents: FileText,
